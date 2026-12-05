@@ -195,3 +195,6 @@ footer {
   user-select: text;
   -webkit-user-select: text;
 }
+@media (orientation: portrait) and (max-height: 620px) {
+  footer { margin-top: 4px; font-size: 11px; }
+}
