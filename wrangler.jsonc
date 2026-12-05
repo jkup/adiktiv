@@ -1,0 +1,11 @@
+{
+  "name": "adiktiv",
+  "compatibility_date": "2025-04-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "adiktiv.jonkuperman.com", "custom_domain": true }
+  ],
+  "build": { "command": "node check.js && node build.js" },
+  "assets": { "directory": "./dist" }
+}

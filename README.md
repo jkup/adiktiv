@@ -16,7 +16,7 @@ Seven browser games with original art. Each runs on desktop and mobile web with 
 
 Serve the repository root with `python3 -m http.server 8187 --bind 127.0.0.1` and open [the arcade](http://127.0.0.1:8187/).
 
-For static hosting, publish the repository root with directory indexes enabled and no build command. Links are relative, so the arcade can live under a subpath. Each game folder contains its own runtime assets. The two Gulp games share one folder. The old Classic URL redirects to its new home. Scores and saves stay in the browser on the same origin.
+With Node 22 and Wrangler installed, run `wrangler deploy` to test and publish the arcade at [adiktiv.jonkuperman.com](https://adiktiv.jonkuperman.com/). For other static hosts, run `node build.js` and publish `dist/` with directory indexes enabled. Links are relative, so the arcade can live under a subpath. Each game folder contains its own runtime assets. The two Gulp games share one folder. The old Classic URL redirects to its new home. Scores and saves stay in the browser on the same origin.
 
 ## Test
 
