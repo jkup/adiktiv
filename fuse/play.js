@@ -1,536 +1,346 @@
 'use strict'
-const $ = (q) => document.querySelector(q),
-  canvas = $('canvas'),
-  c = canvas.getContext('2d')
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-function get(key, fallback) {
+const $ = (s) => document.querySelector(s)
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+function read(key, fallback) {
   try {
     return JSON.parse(localStorage.getItem('fuse.' + key)) ?? fallback
   } catch {
     return fallback
   }
 }
-function save(key, v) {
+function save(key, value) {
   try {
-    localStorage.setItem('fuse.' + key, JSON.stringify(v))
+    localStorage.setItem('fuse.' + key, JSON.stringify(value))
   } catch {}
 }
-let level = get('level', 1),
-  unlocked = Math.max(level, get('unlocked', 1)),
-  stars = new Set(get('stars', [])),
-  assisted = false,
-  best = get('best', 0),
-  sound = get('sound', true),
+
+// The new puzzles have different solutions. Keep old battery saves intact.
+let level = read('lights.level', 1)
+let unlocked = Math.max(level, read('lights.unlocked', 1))
+const stars = new Set(read('lights.stars', []))
+let sound = read('sound', true),
   audio
-let board,
-  taps,
-  historyStack,
-  focus,
-  guide,
-  queue = [],
-  wave,
-  started,
-  chain = 0,
-  raf = 0,
-  held = null,
-  pressedAt = 0,
-  preview = -1,
-  feedback = ''
-const X = (i) => (i % 5) * 100 + 50,
-  Y = (i) => Math.floor(i / 5) * 100 + 50
-function tone(hz, len = 0.16) {
-  if (!sound || !window.AudioContext) return
-  if (!audio) audio = new AudioContext()
-  if (audio.state === 'suspended') audio.resume()
+let puzzle, moves, lit, guide, assisted, playing, frame, replaying
+let lamps, wires
+const bulb = `<svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round">
+  <path class="glass" d="M18 32c0-6-7-7-7-15a13 13 0 0 1 26 0c0 8-7 9-7 15Z"/>
+  <path d="M19 37h10m-8 5h6m-3-11v-9l-4-4m4 4 4-4"/>
+  <path class="rays" d="M2 17h3m38 0h3M5 5l3 3m32 0 3-3M5 29l3-3m32 0 3 3"/>
+</svg>`
+function tone(step, finish = false) {
+  if (!audio || !sound) return
+  const t = audio.currentTime
   const o = audio.createOscillator(),
-    g = audio.createGain(),
-    t = audio.currentTime
-  o.type = 'triangle'
-  o.frequency.setValueAtTime(hz, t)
-  o.frequency.exponentialRampToValueAtTime(hz * 1.04, t + 0.06)
-  g.gain.setValueAtTime(0.0001, t)
-  g.gain.exponentialRampToValueAtTime(0.14, t + 0.005)
-  g.gain.exponentialRampToValueAtTime(0.0001, t + len)
+    g = audio.createGain()
+  o.frequency.value =
+    262 * 2 ** ((finish ? 24 : [0, 4, 7, 9, 12, 16, 19, 21][step % 8]) / 12)
+  g.gain.setValueAtTime(0, t)
+  g.gain.linearRampToValueAtTime(0.09, t + 0.012)
+  g.gain.exponentialRampToValueAtTime(0.0001, t + (finish ? 0.8 : 0.38))
   o.connect(g).connect(audio.destination)
   o.start(t)
-  o.stop(t + len)
+  o.stop(t + 0.85)
 }
-function refreshPicker() {
-  const list = $('#boards')
-  list.replaceChildren()
-  for (let i = 1; i <= unlocked; i++) {
-    const label =
-      (stars.has(i) ? '★ ' : '') +
-      'Board ' +
-      i +
-      (i === 1 ? ' · Learn to play' : i === unlocked ? ' · Latest' : '')
-    list.add(new Option(label, i))
+function unlockAudio() {
+  if (sound && window.AudioContext) {
+    audio ??= new AudioContext()
+    if (audio.state === 'suspended') audio.resume()
   }
-  list.value = level
 }
-$('#boards').onchange = (event) => {
-  level = Number(event.target.value)
-  restart()
+function picker() {
+  const select = $('#boards')
+  select.replaceChildren()
+  for (let n = 1; n <= unlocked; n++)
+    select.add(new Option((stars.has(n) ? '★ ' : '') + 'Board ' + n, n))
+  select.value = level
 }
-function restart() {
-  assisted = false
-  refreshPicker()
-  const next = Circuit.level(level)
-  board = next.board
-  taps = next.taps
-  historyStack = []
-  queue = []
-  wave = null
-  chain = 0
-  held = null
-  preview = -1
-  guide = Circuit.lesson(level)?.guide ?? -1
-  focus = -1
-  save('unlocked', unlocked)
-  save('level', level)
-  update()
+const col = (i) => i % 5,
+  row = (i) => Math.floor(i / 5)
+const direction = (a, b) =>
+  row(a) === row(b) ? (b > a ? 'right' : 'left') : b > a ? 'down' : 'up'
+function mount() {
+  const { nodes, edges } = puzzle
+  // Center sparse lessons and keep every arrow visible between the lamps.
+  const extent = (fn) => [
+    Math.min(...nodes.map(fn)),
+    Math.max(...nodes.map(fn)),
+  ]
+  const [l, r] = extent(col),
+    [t, b] = extent(row)
+  const scale = Math.min(140, 394 / Math.max(r - l, b - t))
+  const x = (i) => 250 + (col(i) - (l + r) / 2) * scale
+  const y = (i) => 250 + (row(i) - (t + b) / 2) * scale
+  const sparse = edges.every(
+    ([a, b]) => Math.hypot(x(a) - x(b), y(a) - y(b)) >= 180,
+  )
+  const width = sparse ? 25 : 19.5
+  $('#lamps').replaceChildren()
+  lamps = new Map(
+    nodes.map((i) => {
+      const el = document.createElement('button')
+      el.innerHTML = bulb
+      el.style.left = x(i) / 5 + '%'
+      el.style.top = y(i) / 5 + '%'
+      el.style.width = width + '%'
+      el.className = 'lamp'
+      el.classList.toggle('low', y(i) > 380)
+      el.classList.toggle('crowded', level > 2)
+      el.onclick = () => tap(i)
+      el.onkeydown = (e) => navigate(e, i)
+      $('#lamps').append(el)
+      return [i, el]
+    }),
+  )
+  $('#wires').innerHTML = edges
+    .map(([a, b]) => {
+      const dx = x(b) - x(a),
+        dy = y(b) - y(a),
+        d = Math.hypot(dx, dy)
+      return `<g transform="translate(${x(a)} ${y(a)}) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI})">
+      <path class="track" d="M0 0H${d}"/>
+      <path class="current" d="M0 0H${d}" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
+      <path class="arrow" transform="translate(${d / 2} 0)" d="M-10 -15L13 0 -10 15Z"/>
+      <circle class="spark" r="9" visibility="hidden"/>
+    </g>`
+    })
+    .join('')
+  wires = edges.map(([a, b], k) => {
+    const el = $('#wires').children[k]
+    return {
+      a,
+      b,
+      el,
+      line: el.children[1],
+      spark: el.children[3],
+      length: Math.hypot(x(a) - x(b), y(a) - y(b)),
+    }
+  })
 }
-function update(message) {
-  const won = !board.some(Boolean) && !wave
+function charge(w, t) {
+  w.line.setAttribute('stroke-dashoffset', 1 - t)
+  w.el.classList.toggle('live', t >= 0.5)
+  w.spark.setAttribute('visibility', t > 0 && t < 1 ? 'visible' : 'hidden')
+  w.spark.setAttribute('cx', t * w.length)
+}
+function paint() {
+  for (const [i, el] of lamps) {
+    const on = lit.has(i)
+    el.classList.toggle('on', on)
+    el.classList.toggle('guided', i === guide && !playing && !on)
+    el.setAttribute(
+      'aria-disabled',
+      String(on || playing || moves.length >= puzzle.taps),
+    )
+    const dirs = puzzle.edges
+      .filter(([a]) => a === i)
+      .map(([, b]) => direction(i, b))
+    el.setAttribute(
+      'aria-label',
+      `Row ${row(i) + 1}, column ${col(i) + 1}, ${on ? 'lit' : 'dark'}. ${dirs.length ? 'Arrows ' + dirs.join(', ') : 'No outgoing arrows'}${i === guide ? '. Suggested start' : ''}`,
+    )
+  }
+  for (const w of wires) charge(w, lit.has(w.a) ? 1 : 0)
+}
+function update(note) {
+  const left = puzzle.taps - moves.length,
+    dark = puzzle.nodes.length - lit.size
+  const won = !playing && dark === 0,
+    stuck = !playing && !won && !left
+  $('.board').classList.toggle('won', won)
   $('#level').textContent = String(level).padStart(2, '0')
-  const budget = taps + historyStack.length
+  $('#stars').textContent = '★ ' + stars.size
+  $('#taps').textContent = won
+    ? 'Complete'
+    : left + ' tap' + (left === 1 ? '' : 's') + ' left'
   $('#goal').textContent = won
-    ? 'Every battery popped!'
-    : 'Clear every battery in ' + budget + ' tap' + (budget === 1 ? '' : 's')
+    ? 'All lit up!'
+    : 'Light them all in ' +
+      puzzle.taps +
+      ' tap' +
+      (puzzle.taps === 1 ? '' : 's')
   $('#lesson').textContent = won
     ? assisted
-      ? 'Replay without Hint or Undo to earn a star.'
-      : 'You earned a star by clearing this board without Hint or Undo.'
-    : Circuit.lesson(level)?.text ||
-      'Tap any battery to pop it. The number counts sparks needed to pop it in a chain.'
-  $('#taps').textContent = taps
-  $('#stars').textContent = '★ ' + stars.size
+      ? 'Try again without a hint to earn a star.'
+      : '★ Board ' + level + ' solved without a hint.'
+    : puzzle.text
   $('#sound').textContent = sound ? 'Sound on' : 'Sound off'
-  $('#undo').disabled = !historyStack.length || !!wave
-  $('#hint').disabled = !taps || !!wave
+  $('#undo').hidden = $('#hint').hidden = won
+  $('#retry').hidden = won && !assisted
+  $('#retry').textContent = won ? 'Retry' : 'Restart'
+  $('#undo').disabled = !moves.length || playing
+  $('#undo').classList.toggle('primary', stuck)
+  $('#hint').disabled = !left || playing
   $('#next').hidden = !won
-  $('#again').hidden = !won || !assisted
-  feedback =
-    message ||
+  $('#replay').hidden = !won
+  $('#status').textContent =
+    note ||
     (won
-      ? 'Best chain across all boards ×' + best
-      : !taps
-        ? 'Still live! Undo or try again.'
-        : guide >= 0
-          ? 'Follow the lightning bolt.'
-          : 'Tap to pop. Hold and release to preview sparks.')
-  draw()
+      ? lit.size +
+        ' lights · ' +
+        moves.length +
+        ' tap' +
+        (moves.length === 1 ? '' : 's')
+      : stuck
+        ? dark +
+          ' still dark. Undo and follow the arrows from a different start.'
+        : level <= 2
+          ? 'Tap the outlined light.'
+          : 'Power follows every arrow. Undo is free.')
 }
-function trigger(i) {
-  if (!board[i] || !taps || wave) return
-  preview = -1
-  historyStack.push({ board, taps, chain })
+function restart() {
+  cancelAnimationFrame(frame)
+  playing = replaying = assisted = false
+  puzzle = Circuit.level(level)
+  moves = []
+  lit = new Set()
+  guide = puzzle.guide
+  save('lights.level', level)
+  picker()
+  mount()
+  paint()
+  update()
+}
+function tap(i) {
+  if (playing || lit.has(i) || moves.length >= puzzle.taps) return
+  unlockAudio()
+  moves.push({ i, before: [...lit] })
+  run([i], false)
+}
+function run(starts, replay) {
+  playing = true
+  replaying = replay
   guide = -1
-  taps--
-  focus = -1
-  chain = 0
-  queue = Circuit.fire(board, i)
+  if (replay) lit.clear()
+  paint()
+  let step = 0,
+    waves = []
+  function advance(now) {
+    if (!waves.length && starts.length)
+      waves = Circuit.fire(puzzle, [...lit], starts.shift())
+    if (!waves.length) {
+      playing = false
+      replaying = false
+      const won = lit.size === puzzle.nodes.length
+      if (won) {
+        unlocked = Math.max(unlocked, level + 1)
+        if (!assisted) stars.add(level)
+        save('lights.unlocked', unlocked)
+        save('lights.stars', [...stars])
+        picker()
+        tone(0, true)
+      }
+      paint()
+      update()
+      if (won) $('#next').focus({ preventScroll: true })
+      else if (moves.length === puzzle.taps)
+        $('#undo').focus({ preventScroll: true })
+      return
+    }
+    const { burst } = waves.shift()
+    for (const i of burst) lit.add(i)
+    tone(step++)
+    paint()
+    const active = wires.filter((w) => burst.includes(w.a))
+    const count = lit.size + ' / ' + puzzle.nodes.length + ' lit'
+    update((replaying ? 'Replay · ' : '') + count)
+    // Every outgoing wire carries power, even when it loops back to a lit bulb.
+    // A lit bulb never fires twice. Hold the first few chains long enough to read.
+    const duration = !active.length
+      ? 210
+      : level <= 4
+        ? 690
+        : level <= 10
+          ? 410
+          : Math.max(150, 320 - step * 14)
+    function tick(time) {
+      const t = Math.min(1, Math.max(0, (time - now) / duration))
+      for (const w of active)
+        charge(w, reduced.matches ? (t >= 0.5 ? 1 : 0) : t)
+      if (t >= 1) advance(time)
+      else frame = requestAnimationFrame(tick)
+    }
+    tick(now)
+  }
   advance(performance.now())
 }
-function advance(now) {
-  wave = queue.shift()
-  started = now
-  if (!wave) {
-    if (!board.some(Boolean)) {
-      unlocked = Math.max(unlocked, level + 1)
-      save('unlocked', unlocked)
-      if (!assisted) {
-        stars.add(level)
-        save('stars', [...stars])
-      }
-      refreshPicker()
-      tone(1046, 0.45)
-      $('#next').hidden = false
-      $('#next').focus({ preventScroll: true })
-    }
-    update()
+function navigate(e, i) {
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key))
     return
-  }
-  chain += wave.burst.length
-  if (chain > best) {
-    best = chain
-    save('best', best)
-  }
-  tone(196 * 2 ** ([0, 4, 7, 12, 16, 19, 24][Math.min(6, chain - 1)] / 12))
-  const hit = wave.beams.map(([, i]) => i)
-  const doubled = hit.find((i, k) => hit.indexOf(i) !== k && board[i] === 2)
-  const note =
-    doubled !== undefined
-      ? 'Two sparks pop the 2!'
-      : hit.some((i) => board[i] === 2 && wave.after[i] === 1)
-        ? 'One spark turns a 2 into a 1.'
-        : ''
-  update('Chain ×' + chain + (note ? ' · ' + note : ''))
-}
-function rect(x, y, w, h, r, color) {
-  c.beginPath()
-  c.roundRect(x, y, w, h, r)
-  c.fillStyle = color
-  c.fill()
-}
-function bolt(a, b, t) {
-  const dx = X(b) - X(a),
-    dy = Y(b) - Y(a),
-    d = Math.hypot(dx, dy)
-  c.save()
-  c.translate(X(a), Y(a))
-  c.rotate(Math.atan2(dy, dx))
-  c.beginPath()
-  c.moveTo(0, 0)
-  for (let i = 1; i < (d * t) / 9; i++)
-    c.lineTo(
-      i * 9,
-      reduced ? 0 : Math.sin(i * 432.9 + a + Math.floor(t * 7)) * 8,
-    )
-  c.lineTo(d * t, 0)
-  c.lineJoin = 'round'
-  c.strokeStyle = '#ff9211'
-  c.lineWidth = 9
-  c.stroke()
-  c.strokeStyle = '#fffdbb'
-  c.lineWidth = 4
-  c.stroke()
-  c.restore()
-}
-// Draw over the gap, even when two batteries sit right next to one another.
-function arrow(a, b) {
-  const dx = X(b) - X(a),
-    dy = Y(b) - Y(a)
-  const end = Math.hypot(dx, dy) - 32
-  c.save()
-  c.translate(X(a), Y(a))
-  c.rotate(Math.atan2(dy, dx))
-  c.beginPath()
-  c.moveTo(34, -4)
-  c.lineTo(end - 16, -4)
-  c.lineTo(end - 16, -14)
-  c.lineTo(end, 0)
-  c.lineTo(end - 16, 14)
-  c.lineTo(end - 16, 4)
-  c.lineTo(34, 4)
-  c.closePath()
-  c.lineJoin = 'round'
-  c.strokeStyle = '#181c22'
-  c.lineWidth = 7
-  c.stroke()
-  c.fillStyle = '#7affde'
-  c.fill()
-  c.restore()
-}
-function badge(i, text) {
-  const x = X(i),
-    y = Y(i)
-  rect(x - 31, y + 12, 62, 28, 6, '#12332e')
-  c.fillStyle = '#95ffdf'
-  c.font = '900 20px system-ui'
-  c.textAlign = 'center'
-  c.fillText(text, x, y + 33)
-}
-function tile(i, n, hot) {
-  const x = X(i),
-    y = Y(i),
-    colors = ['', '#ffe064', '#ff9239', '#ed5940']
-  if (hot) rect(x - 47, y - 47, 94, 94, 15, '#fffbd5')
-  rect(x - 40, y - 39, 80, 83, 10, '#5a2d18')
-  rect(x - 40, y - 40, 80, 76, 10, colors[n])
-  rect(x - 31, y - 35, 62, 3, 2, '#fff6c480')
-  c.fillStyle = '#2e2118'
-  c.font = '1000 42px system-ui'
-  c.textAlign = 'center'
-  c.fillText(n, x, y + 10)
-  for (let j = 0; j < n; j++)
-    rect(x - 6 + (j - (n - 1) / 2) * 17, y + 19, 12, 6, 2, '#422614')
-  for (const s of [-1, 1]) rect(x + s * 34 - 2, y - 4, 4, 9, 1, '#48261480')
-}
-function clearBadge() {
-  c.save()
-  rect(53, 98, 394, 338, 30, '#17191fee')
-  c.translate(250, 196)
-  c.beginPath()
-  for (let i = 0; i < 10; i++) {
-    const angle = (i * Math.PI) / 5 - Math.PI / 2
-    const radius = i % 2 ? 34 : 70
-    c.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius)
-  }
-  c.closePath()
-  c.fillStyle = assisted ? '#7affde' : '#ffce42'
-  c.shadowColor = c.fillStyle
-  c.shadowBlur = 28
-  if (assisted) {
-    c.strokeStyle = c.fillStyle
-    c.lineWidth = 4
-    c.stroke()
-  } else c.fill()
-  c.shadowBlur = 0
-  c.textAlign = 'center'
-  c.font = 'italic 1000 44px system-ui'
-  c.fillText('BOARD CLEAR', 0, 118)
-  c.fillStyle = '#fff7df'
-  c.font = '700 24px system-ui'
-  const chains = [...historyStack.slice(1).map((move) => move.chain), chain]
-  c.fillText('Chains   ' + chains.map((n) => '×' + n).join('   +   '), 0, 159)
-  c.fillStyle = '#ffcd55'
-  c.fillText('Tap for board ' + (level + 1) + ' →', 0, 206)
-  c.restore()
-}
-function draw(now = performance.now()) {
-  cancelAnimationFrame(raf)
-  const duration =
-    level <= 3 ? 580 : level <= 8 ? 340 : Math.max(155, 255 - chain * 5)
-  const t = Math.max(0, (now - started) / duration) || 0
-  if (wave && t >= 1) {
-    board = wave.after
-    advance(now)
-    return
-  }
-  c.setTransform(2, 0, 0, 2, 0, 0)
-  c.clearRect(0, 0, 500, 500)
-  const aim = !taps
-    ? -1
-    : board[preview]
-      ? preview
-      : board[focus]
-        ? focus
-        : guide
-  const targets = !wave && board[aim] ? Circuit.targets(board, aim) : []
-  for (let i = 0; i < 25; i++) {
-    const x = X(i),
-      y = Y(i)
-    rect(x - 43, y - 43, 86, 86, 11, '#0b0d10')
-    rect(x - 39, y - 39, 78, 78, 9, '#202329')
-    rect(x - 11, y - 2, 22, 4, 2, '#373c41')
-    rect(x - 2, y - 11, 4, 22, 2, '#373c41')
-  }
-  const status =
-    board[preview] && !wave
-      ? (targets.length ? 'First sparks shown. ' : 'No neighbors in line. ') +
-        'Tap again to pop.'
-      : feedback
-  if ($('#status').textContent !== status) $('#status').textContent = status
-  const description =
-    board[aim] && !wave
-      ? ' Row ' +
-        (Math.floor(aim / 5) + 1) +
-        ', column ' +
-        ((aim % 5) + 1) +
-        ', battery ' +
-        board[aim] +
-        ', sends ' +
-        targets.length +
-        ' sparks.'
-      : ''
-  canvas.setAttribute(
-    'aria-label',
-    'Battery grid. Arrow keys to aim, Space to pop.' + description,
-  )
-  if (wave)
-    for (const [a, b] of wave.beams)
-      bolt(a, b, reduced ? 1 : Math.min(1, t * 1.5))
-  board.forEach((n, i) => {
-    if (!n || wave?.burst.includes(i)) return
-    tile(i, n, i === aim)
-  })
-  if (!wave && !board.some(Boolean)) clearBadge()
-  for (const i of targets) {
-    arrow(aim, i)
-    badge(i, board[i] === 1 ? 'POP' : '→ ' + (board[i] - 1))
-  }
-  if (board[guide] && !wave) {
-    const x = X(guide) + 29,
-      y = Y(guide) - 28
-    rect(x - 17, y - 18, 34, 36, 10, '#191917')
-    c.fillStyle = '#ffda40'
-    c.beginPath()
-    c.moveTo(x - 3, y - 13)
-    c.lineTo(x + 10, y - 13)
-    c.lineTo(x + 2, y - 2)
-    c.lineTo(x + 10, y - 2)
-    c.lineTo(x - 7, y + 14)
-    c.lineTo(x - 2, y + 2)
-    c.lineTo(x - 10, y + 2)
-    c.fill()
-  }
-  if (wave && (t >= 0.55 || reduced))
-    for (const i of new Set(wave.beams.map(([, target]) => target)))
-      badge(i, wave.after[i] ? '→ ' + wave.after[i] : 'POP')
-  if (wave) {
-    for (const i of wave.burst) {
-      const x = X(i),
-        y = Y(i)
-      c.save()
-      c.globalAlpha = 1 - t
-      c.strokeStyle = '#ffcb33'
-      c.lineWidth = 6
-      c.beginPath()
-      c.arc(x, y, reduced ? 26 : 8 + t * 48, 0, Math.PI * 2)
-      c.stroke()
-      if (!reduced)
-        for (let j = 0; j < 13; j++) {
-          const angle = i + j * 2.4,
-            d = (37 + j * 4) * t
-          rect(
-            x + d * Math.cos(angle),
-            y + d * Math.sin(angle),
-            5,
-            5,
-            1,
-            j % 2 ? '#fffbd5' : '#ffa317',
-          )
-        }
-      c.restore()
+  e.preventDefault()
+  const dir = e.key.slice(5).toLowerCase()
+  const horizontal = dir === 'left' || dir === 'right',
+    sign = dir === 'left' || dir === 'up' ? -1 : 1
+  let nearest,
+    best = Infinity
+  for (const j of puzzle.nodes) {
+    const dx = col(j) - col(i),
+      dy = row(j) - row(i)
+    const [along, across] = horizontal ? [dx, dy] : [dy, dx]
+    const cost = Math.abs(along) + 6 * Math.abs(across)
+    if (along * sign > 0 && cost < best) {
+      nearest = j
+      best = cost
     }
-    raf = requestAnimationFrame(draw)
   }
+  lamps.get(nearest)?.focus()
 }
-function at(e) {
-  const r = canvas.getBoundingClientRect(),
-    x = Math.floor(((e.clientX - r.left) * 5) / r.width),
-    y = Math.floor(((e.clientY - r.top) * 5) / r.height)
-  return x < 0 || x >= 5 || y < 0 || y >= 5 ? -1 : y * 5 + x
-}
-canvas.onclick = () => {
-  if (!$('#next').hidden) $('#next').click()
-}
-canvas.oncontextmenu = (e) => e.preventDefault()
-canvas.onpointerdown = (e) => {
-  if (e.button || wave || !taps || held !== null) return
-  pressedAt = performance.now()
-  preview = -1
-  held = e.pointerId
-  canvas.setPointerCapture(held)
-  focus = at(e)
-  draw()
-}
-canvas.onpointermove = (e) => {
-  if (!wave && (held === e.pointerId || e.pointerType === 'mouse')) {
-    focus = at(e)
-    draw()
-  }
-}
-canvas.onpointerup = (e) => {
-  if (held === e.pointerId) {
-    held = null
-    focus = at(e)
-    // A long press is a free inspection, including after lifting the finger.
-    if (board[focus] && performance.now() - pressedAt >= 275) {
-      preview = focus
-      draw()
-    } else if (board[focus]) trigger(focus)
-    else draw()
-  }
-}
-canvas.onlostpointercapture = () => {
-  held = null
-}
-canvas.onpointerleave = () => {
-  if (held === null && !wave) {
-    focus = -1
-    draw()
-  }
-}
-canvas.onkeydown = (e) => {
-  if (!$('#next').hidden && (e.key === 'Enter' || e.key === ' ')) {
-    e.preventDefault()
-    $('#next').click()
-    return
-  }
-  if (wave || !taps) return
-  if (e.key === 'Escape') {
-    preview = focus = -1
-    draw()
-  }
-  const dirs = { ArrowUp: -5, ArrowDown: 5, ArrowLeft: -1, ArrowRight: 1 }
-  if (e.key in dirs) {
-    e.preventDefault()
-    const d = dirs[e.key]
-    if (board[preview]) focus = preview
-    preview = -1
-    if (!board[focus]) focus = board[guide] ? guide : board.findIndex(Boolean)
-    else {
-      // Prefer a straight line, then the nearest battery in that direction.
-      // This also reaches disconnected islands on sparse boards.
-      const cost = (i) => {
-        const dx = X(i) - X(focus),
-          dy = Y(i) - Y(focus)
-        const [along, across] = Math.abs(d) === 1 ? [dx, dy] : [dy, dx]
-        return along * d > 0 && board[i]
-          ? Math.abs(along) + 6 * Math.abs(across)
-          : Infinity
-      }
-      const nearest = board
-        .map((_, i) => i)
-        .sort((a, b) => cost(a) - cost(b))[0]
-      if (Number.isFinite(cost(nearest))) focus = nearest
-    }
-    draw()
-  }
-  if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault()
-    trigger(
-      board[preview]
-        ? preview
-        : board[focus]
-          ? focus
-          : board[guide]
-            ? guide
-            : board.findIndex(Boolean),
-    )
-  }
-}
-canvas.onfocus = () => {
-  if (!board[focus] && !wave) {
-    focus = board[guide] ? guide : board.findIndex(Boolean)
-    draw()
-  }
+$('#boards').onchange = (e) => {
+  level = Number(e.target.value)
+  restart()
 }
 $('#sound').onclick = () => {
   sound = !sound
   save('sound', sound)
-  tone(440)
-  update(feedback)
+  unlockAudio()
+  tone(0)
+  $('#sound').textContent = sound ? 'Sound on' : 'Sound off'
 }
 $('#retry').onclick = restart
-$('#again').onclick = restart
 $('#next').onclick = () => {
+  if (playing || lit.size !== puzzle.nodes.length) return
   level++
   restart()
-  canvas.focus({ preventScroll: true })
+  lamps.get(guide)?.focus({ preventScroll: true })
+}
+$('#replay').onclick = () => {
+  if (!playing)
+    run(
+      moves.map((m) => m.i),
+      true,
+    )
 }
 $('#undo').onclick = () => {
-  assisted = true
-  preview = -1
-  const old = historyStack.pop()
-  board = old.board
-  taps = old.taps
-  chain = old.chain
-  guide = historyStack.length ? -1 : (Circuit.lesson(level)?.guide ?? -1)
-  focus = -1
+  if (playing || !moves.length) return
+  lit = new Set(moves.pop().before)
+  guide = moves.length ? -1 : puzzle.guide
+  paint()
   update()
 }
 $('#hint').onclick = () => {
-  assisted = true
-  preview = -1
-  const path = Circuit.solve(board, taps)
-  if (path) {
-    guide = focus = path[0]
-    const waves = Circuit.fire(board, guide)
-    const left = waves[waves.length - 1].after.filter(Boolean).length
-    const popped = board.filter(Boolean).length - left
+  if (playing) return
+  const path = Circuit.solve(puzzle, [...lit])
+  if (path.length > puzzle.taps - moves.length) {
     update(
-      left
-        ? 'The bolt pops ' +
-            popped +
-            ', leaving ' +
-            left +
-            ' for your next move.'
-        : 'The bolt starts a chain that clears all ' + popped + '.',
+      'Undo a tap first. These lights need more starts than you have left.',
     )
-  } else update('No clear from here. Undo a tap.')
+    return
+  }
+  if (!path.length) return
+  assisted = true
+  guide = path[0]
+  paint()
+  const n = Circuit.fire(puzzle, [...lit], guide).reduce(
+    (sum, w) => sum + w.burst.length,
+    0,
+  )
+  update(
+    'The outlined light reaches ' +
+      n +
+      ' light' +
+      (n === 1 ? '' : 's') +
+      '. Follow its arrows.',
+  )
+  lamps.get(guide).focus({ preventScroll: true })
 }
 document.addEventListener('keydown', (e) => {
   if (
@@ -541,10 +351,11 @@ document.addEventListener('keydown', (e) => {
     e.repeat
   )
     return
-  if (e.code === 'KeyR') restart()
-  if (e.code === 'KeyU' && !$('#undo').disabled && $('#next').hidden)
+  const key = e.key.toLowerCase()
+  if (key === 'r') restart()
+  if (key === 'u' && !$('#undo').disabled && !$('#undo').hidden)
     $('#undo').click()
-  if (e.code === 'KeyH' && !$('#hint').disabled && $('#next').hidden)
+  if (key === 'h' && !$('#hint').disabled && !$('#hint').hidden)
     $('#hint').click()
 })
 restart()

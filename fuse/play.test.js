@@ -1,98 +1,191 @@
-// Exercise the actual input handlers with a deterministic clock and no browser.
+// Drive the browser handlers with a deterministic animation clock.
 const assert = require('node:assert/strict')
 const vm = require('node:vm')
 const Circuit = require('./circuit')
-const noop = () => {}
-const ctx = new Proxy({}, { get: () => noop })
-const elements = {}
-const $ = (id) =>
-  (elements[id] ??= {
-    replaceChildren: noop,
-    add: noop,
-    getContext: () => ctx,
-    setAttribute: noop,
-    setPointerCapture: noop,
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+const source = require('node:fs').readFileSync(__dirname + '/play.js', 'utf8')
+const storage = new Map([
+  ['fuse.level', '31'],
+  ['fuse.stars', '[1,2,3]'],
+  ['fuse.sound', 'false'],
+])
+let focused,
+  keydown,
+  time = 0,
+  id = 0
+const frames = new Map()
+function tick(ms = 1000) {
+  time += ms
+  const callbacks = [...frames.values()]
+  frames.clear()
+  for (const callback of callbacks) callback(time)
+}
+function finish() {
+  for (let n = 0; n < 100 && frames.size; n++) tick()
+  assert.equal(frames.size, 0, 'animation terminated')
+}
+function element() {
+  const names = new Set()
+  return {
+    children: [],
+    style: {},
+    attrs: {},
+    classList: {
+      toggle(name, on) {
+        if (on) names.add(name)
+        else names.delete(name)
+      },
+      contains(name) {
+        return names.has(name)
+      },
+    },
+    setAttribute(k, v) {
+      this.attrs[k] = String(v)
+    },
+    append(child) {
+      this.children.push(child)
+    },
+    add(child) {
+      this.append(child)
+    },
+    replaceChildren() {
+      this.children = []
+    },
     focus() {
-      this.onfocus?.()
+      focused = this
+    },
+    click() {
+      if (!this.hidden && !this.disabled) this.onclick()
+    },
+    set innerHTML(html) {
+      // Each SVG wire group contains a track, current, arrow and spark.
+      this.children = Array.from(html.matchAll(/<g transform=/g), () => ({
+        ...element(),
+        children: Array.from({ length: 4 }, element),
+      }))
+    },
+  }
+}
+let elements
+const $ = (key) => (elements[key] ??= element())
+function load(reduced = false) {
+  elements = {}
+  vm.runInNewContext(source, {
+    Circuit,
+    window: {},
+    Option: class {},
+    document: {
+      querySelector: $,
+      createElement: element,
+      addEventListener(type, handler) {
+        if (type === 'keydown') keydown = handler
+      },
+    },
+    localStorage: {
+      getItem: (k) => storage.get(k) ?? null,
+      setItem: (k, v) => storage.set(k, v),
+    },
+    matchMedia: () => ({ matches: reduced }),
+    performance: { now: () => time },
+    requestAnimationFrame(fn) {
+      frames.set(++id, fn)
+      return id
+    },
+    cancelAnimationFrame(n) {
+      frames.delete(n)
     },
   })
-let time = 0,
-  frame
-const storage = new Map()
-const sandbox = vm.createContext({
-  Circuit,
-  Option: class {},
-  document: { querySelector: $, addEventListener: noop },
-  window: {},
-  localStorage: {
-    getItem: (k) => storage.get(k) ?? null,
-    setItem: (k, v) => storage.set(k, v),
-  },
-  matchMedia: () => ({ matches: false }),
-  performance: { now: () => time },
-  cancelAnimationFrame: () => {
-    frame = null
-  },
-  requestAnimationFrame: (fn) => {
-    frame = fn
-  },
-})
-vm.runInContext(
-  require('node:fs').readFileSync(__dirname + '/play.js', 'utf8'),
-  sandbox,
-)
-const read = (expression) => vm.runInContext(expression, sandbox)
-const canvas = $('canvas')
-function tap(i, duration = 60) {
-  const event = {
-    pointerId: 1,
-    clientX: (i % 5) * 100 + 50,
-    clientY: Math.floor(i / 5) * 100 + 50,
-  }
-  canvas.onpointerdown(event)
-  time += duration
-  canvas.onpointerup(event)
-  canvas.onlostpointercapture(event)
-  while (frame) frame((time += 1000))
 }
-tap(12, 400)
-assert.equal(read('preview'), 12)
-assert.equal(read('taps'), 1)
-assert.match($('#status').textContent, /Tap again/)
-tap(12)
-assert.equal($('#next').hidden, false)
-$('#next').onclick()
-tap(2)
-assert.equal($('#next').hidden, true)
-assert.equal(read('board[12]'), 1)
-$('#undo').onclick()
-assert.equal(read('board[12]'), 2)
-$('#hint').onclick()
-canvas.onpointermove({ pointerType: 'mouse', clientX: 50, clientY: 250 })
-assert.equal(read('guide'), 12)
-assert.equal(read('focus'), 10)
-tap(12)
-assert.equal($('#next').hidden, false)
-$('#next').onclick()
-assert.equal(read('focus'), 6)
-tap(6)
-assert.equal($('#next').hidden, false)
-$('#next').onclick()
-canvas.onkeydown({ key: 'ArrowDown', preventDefault: noop })
-assert.equal(read('focus'), 16)
-console.log(
-  'Fusebox touch preview, guided chains, undo and keyboard checks passed.',
-)
+const lamps = () => $('#lamps').children
+const lit = () => lamps().filter((el) => el.classList.contains('on')).length
+const choose = (n) => $('#boards').onchange({ target: { value: String(n) } })
+const stars = () => JSON.parse(storage.get('fuse.lights.stars') || '[]')
+function solve(n) {
+  const puzzle = Circuit.level(n)
+  for (const i of Circuit.solve(puzzle)) {
+    lamps()[puzzle.nodes.indexOf(i)].click()
+    finish()
+  }
+  assert.equal($('#next').hidden, false)
+  assert.equal(lit(), puzzle.nodes.length)
+}
 
-assert.deepEqual(JSON.parse(storage.get('fuse.stars')), [1, 3])
-assert.equal(storage.get('fuse.unlocked'), '4')
-$('#boards').onchange({ target: { value: '2' } })
-tap(12)
-assert.equal(storage.get('fuse.unlocked'), '4')
-assert.deepEqual(JSON.parse(storage.get('fuse.stars')), [1, 3, 2])
-$('#boards').onchange({ target: { value: '4' } })
-assert.equal(read('level'), 4)
+load()
+assert.equal(+$('#level').textContent, 1)
+assert.equal(storage.get('fuse.level'), '31')
+assert.equal(storage.get('fuse.stars'), '[1,2,3]')
+assert.deepEqual(stars(), [])
+assert.match($('#sound').textContent, /off/i)
+const [left, middle, right] = lamps()
+assert.match(left.attrs['aria-label'], /right/i)
+left.onkeydown({ key: 'ArrowRight', preventDefault() {} })
+assert.equal(focused, middle)
+left.click()
+right.click()
+assert.equal(lit(), 1, 'another tap cannot interrupt a spark')
+tick(300)
+assert.equal($('#wires').children[0].children[3].attrs.visibility, 'visible')
+$('#retry').click()
+assert.equal(frames.size, 0)
+assert.equal(lit(), 0)
+lamps()[2].click()
+finish()
+assert.equal(lit(), 1, 'a wire never conducts backwards')
+assert.equal($('#next').hidden, true)
+keydown({ key: 'u' })
+assert.equal(lit(), 0)
+solve(1)
+assert.deepEqual(stars(), [1], 'undo is free')
+$('#replay').click()
+assert.equal(lit(), 1)
+finish()
+assert.equal(lit(), 3)
+assert.deepEqual(stars(), [1])
+$('#next').click()
+keydown({ key: 'h' })
+solve(2)
+assert.deepEqual(
+  stars(),
+  [1],
+  'a hinted solve unlocks the next board without a star',
+)
+$('#retry').click()
+solve(2)
+assert.deepEqual(stars(), [1, 2])
+$('#next').click()
+solve(3)
+$('#next').click()
+solve(4)
+$('#next').click()
+
+// Two independent starts meet in the middle. Reusing a lit lamp is free.
+lamps()[0].click()
+finish()
+assert.equal(lit(), 3)
+lamps()[0].click()
+assert.equal(frames.size, 0)
+lamps()[2].click()
+choose(1)
+finish()
+assert.equal(lit(), 0, 'switching boards cancels the old animation')
+choose(5)
+solve(5)
+$('#replay').click()
+finish()
+assert.equal(lit(), 4)
+assert.deepEqual(stars(), [1, 2, 3, 4, 5])
+choose(1)
+load(true)
+assert.equal(
+  $('#boards').children.length,
+  6,
+  'revisiting a lesson preserves unlocked boards across reloads',
+)
+lamps()[0].click()
+tick(300)
+assert.equal($('#wires').children[0].children[3].attrs.visibility, 'hidden')
+finish()
+assert.equal(lit(), 3)
+assert.deepEqual(stars(), [1, 2, 3, 4, 5])
 console.log(
-  'Fusebox replay preserves unlocked boards and awards unassisted clears.',
+  'Fusebox controls, animation, replay, hints, stars and saved progress passed.',
 )
