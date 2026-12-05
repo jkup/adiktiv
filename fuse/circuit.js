@@ -66,22 +66,54 @@ const Circuit = (() => {
   }
   // Each opening isolates one rule before the larger generated circuits.
   const lessons = [
-    ['00000/00000/01110/00000/00000', 1, 12,
-      'Tap the middle battery. Its sparks will pop both 1s.'],
-    ['00100/00000/10201/00000/00100', 1, 12,
-      'Tap the 2. A tap pops any number. Sparks fly across gaps in straight lines.'],
-    ['00000/01010/00000/01020/00000', 1, 6,
-      'Tap the top left 1. Watch two sparks meet at the 2 and pop it together.'],
-    ['00000/10200/00000/01021/00000', 2, -1,
-      'Two separate rows, two taps. Which batteries need more than one spark?'],
-    ['00100/01010/10201/02020/00100', 2, -1,
-      'Set up a chain. A single spark turns a 2 into a 1 for your next tap.'],
-    ['00100/02120/11211/02120/00100', 1, -1,
-      'One tap, one big chain. Look for a battery that can start several sparks.'],
-    ['00100/02120/11311/02120/00100', 1, -1,
-      'A 3 needs three sparks or one direct tap. Can you clear the whole diamond?'],
-    ['01010/12021/00300/12021/01010', 2, -1,
-      'Sparks only travel up, down, left and right. Which battery is isolated?'],
+    [
+      '00000/00000/01110/00000/00000',
+      1,
+      12,
+      'Tap the middle battery. Its sparks will pop both 1s.',
+    ],
+    [
+      '00100/00000/10201/00000/00100',
+      1,
+      12,
+      'Tap the 2. A tap pops any number. Sparks fly across gaps in straight lines.',
+    ],
+    [
+      '00000/01010/00000/01020/00000',
+      1,
+      6,
+      'Tap the top left 1. Watch two sparks meet at the 2 and pop it together.',
+    ],
+    [
+      '00000/10200/00000/01021/00000',
+      2,
+      -1,
+      'Two separate rows, two taps. Which batteries need more than one spark?',
+    ],
+    [
+      '00100/01010/10201/02020/00100',
+      2,
+      -1,
+      'Set up a chain. A single spark turns a 2 into a 1 for your next tap.',
+    ],
+    [
+      '00100/02120/11211/02120/00100',
+      1,
+      -1,
+      'One tap, one big chain. Look for a battery that can start several sparks.',
+    ],
+    [
+      '00100/02120/11311/02120/00100',
+      1,
+      -1,
+      'A 3 needs three sparks or one direct tap. Can you clear the whole diamond?',
+    ],
+    [
+      '01010/12021/00300/12021/01010',
+      2,
+      -1,
+      'Sparks only travel up, down, left and right. Which battery is isolated?',
+    ],
   ]
   function lesson(n) {
     const entry = lessons[n - 1]

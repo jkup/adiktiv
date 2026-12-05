@@ -16,6 +16,9 @@ function save(key, v) {
   } catch {}
 }
 let level = get('level', 1),
+  unlocked = Math.max(level, get('unlocked', 1)),
+  stars = new Set(get('stars', [])),
+  assisted = false,
   best = get('best', 0),
   sound = get('sound', true),
   audio
@@ -32,7 +35,7 @@ let board,
   held = null,
   pressedAt = 0,
   preview = -1,
-  feedback = ""
+  feedback = ''
 const X = (i) => (i % 5) * 100 + 50,
   Y = (i) => Math.floor(i / 5) * 100 + 50
 function tone(hz, len = 0.16) {
@@ -52,7 +55,26 @@ function tone(hz, len = 0.16) {
   o.start(t)
   o.stop(t + len)
 }
+function refreshPicker() {
+  const list = $('#boards')
+  list.replaceChildren()
+  for (let i = 1; i <= unlocked; i++) {
+    const label =
+      (stars.has(i) ? '★ ' : '') +
+      'Board ' +
+      i +
+      (i === 1 ? ' · Learn to play' : i === unlocked ? ' · Latest' : '')
+    list.add(new Option(label, i))
+  }
+  list.value = level
+}
+$('#boards').onchange = (event) => {
+  level = Number(event.target.value)
+  restart()
+}
 function restart() {
+  assisted = false
+  refreshPicker()
   const next = Circuit.level(level)
   board = next.board
   taps = next.taps
@@ -64,6 +86,7 @@ function restart() {
   preview = -1
   guide = Circuit.lesson(level)?.guide ?? -1
   focus = -1
+  save('unlocked', unlocked)
   save('level', level)
   update()
 }
@@ -71,22 +94,26 @@ function update(message) {
   const won = !board.some(Boolean) && !wave
   $('#level').textContent = String(level).padStart(2, '0')
   const budget = taps + historyStack.length
-  $('#goal').textContent = won ? 'Every battery popped!' :
-    'Clear every battery in ' + budget + ' tap' + (budget === 1 ? '' : 's')
+  $('#goal').textContent = won
+    ? 'Every battery popped!'
+    : 'Clear every battery in ' + budget + ' tap' + (budget === 1 ? '' : 's')
   $('#lesson').textContent = won
-    ? 'Longest chain so far ×' + best
+    ? assisted
+      ? 'Replay without Hint or Undo to earn a star.'
+      : 'You earned a star by clearing this board without Hint or Undo.'
     : Circuit.lesson(level)?.text ||
       'Tap any battery to pop it. The number counts sparks needed to pop it in a chain.'
   $('#taps').textContent = taps
-  $('#best').textContent = best
+  $('#stars').textContent = '★ ' + stars.size
   $('#sound').textContent = sound ? 'Sound on' : 'Sound off'
   $('#undo').disabled = !historyStack.length || !!wave
   $('#hint').disabled = !taps || !!wave
   $('#next').hidden = !won
+  $('#again').hidden = !won || !assisted
   feedback =
     message ||
     (won
-      ? 'Circuit cleared! Last chain ×' + chain
+      ? 'Best chain across all boards ×' + best
       : !taps
         ? 'Still live! Undo or try again.'
         : guide >= 0
@@ -110,6 +137,13 @@ function advance(now) {
   started = now
   if (!wave) {
     if (!board.some(Boolean)) {
+      unlocked = Math.max(unlocked, level + 1)
+      save('unlocked', unlocked)
+      if (!assisted) {
+        stars.add(level)
+        save('stars', [...stars])
+      }
+      refreshPicker()
       tone(1046, 0.45)
       $('#next').hidden = false
       $('#next').focus({ preventScroll: true })
@@ -125,8 +159,12 @@ function advance(now) {
   tone(196 * 2 ** ([0, 4, 7, 12, 16, 19, 24][Math.min(6, chain - 1)] / 12))
   const hit = wave.beams.map(([, i]) => i)
   const doubled = hit.find((i, k) => hit.indexOf(i) !== k && board[i] === 2)
-  const note = doubled !== undefined ? 'Two sparks pop the 2!' :
-    hit.some(i => board[i] === 2 && wave.after[i] === 1) ? 'One spark turns a 2 into a 1.' : ''
+  const note =
+    doubled !== undefined
+      ? 'Two sparks pop the 2!'
+      : hit.some((i) => board[i] === 2 && wave.after[i] === 1)
+        ? 'One spark turns a 2 into a 1.'
+        : ''
   update('Chain ×' + chain + (note ? ' · ' + note : ''))
 }
 function rect(x, y, w, h, r, color) {
@@ -161,7 +199,8 @@ function bolt(a, b, t) {
 }
 // Draw over the gap, even when two batteries sit right next to one another.
 function arrow(a, b) {
-  const dx = X(b) - X(a), dy = Y(b) - Y(a)
+  const dx = X(b) - X(a),
+    dy = Y(b) - Y(a)
   const end = Math.hypot(dx, dy) - 32
   c.save()
   c.translate(X(a), Y(a))
@@ -184,7 +223,8 @@ function arrow(a, b) {
   c.restore()
 }
 function badge(i, text) {
-  const x = X(i), y = Y(i)
+  const x = X(i),
+    y = Y(i)
   rect(x - 31, y + 12, 62, 28, 6, '#12332e')
   c.fillStyle = '#95ffdf'
   c.font = '900 20px system-ui'
@@ -207,9 +247,41 @@ function tile(i, n, hot) {
     rect(x - 6 + (j - (n - 1) / 2) * 17, y + 19, 12, 6, 2, '#422614')
   for (const s of [-1, 1]) rect(x + s * 34 - 2, y - 4, 4, 9, 1, '#48261480')
 }
+function clearBadge() {
+  c.save()
+  rect(53, 98, 394, 338, 30, '#17191fee')
+  c.translate(250, 196)
+  c.beginPath()
+  for (let i = 0; i < 10; i++) {
+    const angle = (i * Math.PI) / 5 - Math.PI / 2
+    const radius = i % 2 ? 34 : 70
+    c.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius)
+  }
+  c.closePath()
+  c.fillStyle = assisted ? '#7affde' : '#ffce42'
+  c.shadowColor = c.fillStyle
+  c.shadowBlur = 28
+  if (assisted) {
+    c.strokeStyle = c.fillStyle
+    c.lineWidth = 4
+    c.stroke()
+  } else c.fill()
+  c.shadowBlur = 0
+  c.textAlign = 'center'
+  c.font = 'italic 1000 44px system-ui'
+  c.fillText('BOARD CLEAR', 0, 118)
+  c.fillStyle = '#fff7df'
+  c.font = '700 24px system-ui'
+  const chains = [...historyStack.slice(1).map((move) => move.chain), chain]
+  c.fillText('Chains   ' + chains.map((n) => '×' + n).join('   +   '), 0, 159)
+  c.fillStyle = '#ffcd55'
+  c.fillText('Tap for board ' + (level + 1) + ' →', 0, 206)
+  c.restore()
+}
 function draw(now = performance.now()) {
   cancelAnimationFrame(raf)
-  const duration = level <= 3 ? 580 : level <= 8 ? 340 : Math.max(155, 255 - chain * 5)
+  const duration =
+    level <= 3 ? 580 : level <= 8 ? 340 : Math.max(155, 255 - chain * 5)
   const t = Math.max(0, (now - started) / duration) || 0
   if (wave && t >= 1) {
     board = wave.after
@@ -218,7 +290,13 @@ function draw(now = performance.now()) {
   }
   c.setTransform(2, 0, 0, 2, 0, 0)
   c.clearRect(0, 0, 500, 500)
-  const aim = !taps ? -1 : board[preview] ? preview : board[focus] ? focus : guide
+  const aim = !taps
+    ? -1
+    : board[preview]
+      ? preview
+      : board[focus]
+        ? focus
+        : guide
   const targets = !wave && board[aim] ? Circuit.targets(board, aim) : []
   for (let i = 0; i < 25; i++) {
     const x = X(i),
@@ -228,15 +306,28 @@ function draw(now = performance.now()) {
     rect(x - 11, y - 2, 22, 4, 2, '#373c41')
     rect(x - 2, y - 11, 4, 22, 2, '#373c41')
   }
-  const status = board[preview] && !wave
-    ? (targets.length ? 'First sparks shown. ' : 'No neighbors in line. ') + 'Tap again to pop.'
-    : feedback
+  const status =
+    board[preview] && !wave
+      ? (targets.length ? 'First sparks shown. ' : 'No neighbors in line. ') +
+        'Tap again to pop.'
+      : feedback
   if ($('#status').textContent !== status) $('#status').textContent = status
-  const description = board[aim] && !wave
-    ? ' Row ' + (Math.floor(aim / 5) + 1) + ', column ' + (aim % 5 + 1) +
-      ', battery ' + board[aim] + ', sends ' + targets.length + ' sparks.'
-    : ''
-  canvas.setAttribute('aria-label', 'Battery grid. Arrow keys to aim, Space to pop.' + description)
+  const description =
+    board[aim] && !wave
+      ? ' Row ' +
+        (Math.floor(aim / 5) + 1) +
+        ', column ' +
+        ((aim % 5) + 1) +
+        ', battery ' +
+        board[aim] +
+        ', sends ' +
+        targets.length +
+        ' sparks.'
+      : ''
+  canvas.setAttribute(
+    'aria-label',
+    'Battery grid. Arrow keys to aim, Space to pop.' + description,
+  )
   if (wave)
     for (const [a, b] of wave.beams)
       bolt(a, b, reduced ? 1 : Math.min(1, t * 1.5))
@@ -244,12 +335,14 @@ function draw(now = performance.now()) {
     if (!n || wave?.burst.includes(i)) return
     tile(i, n, i === aim)
   })
+  if (!wave && !board.some(Boolean)) clearBadge()
   for (const i of targets) {
     arrow(aim, i)
     badge(i, board[i] === 1 ? 'POP' : '→ ' + (board[i] - 1))
   }
   if (board[guide] && !wave) {
-    const x = X(guide) + 29, y = Y(guide) - 28
+    const x = X(guide) + 29,
+      y = Y(guide) - 28
     rect(x - 17, y - 18, 34, 36, 10, '#191917')
     c.fillStyle = '#ffda40'
     c.beginPath()
@@ -300,6 +393,10 @@ function at(e) {
     y = Math.floor(((e.clientY - r.top) * 5) / r.height)
   return x < 0 || x >= 5 || y < 0 || y >= 5 ? -1 : y * 5 + x
 }
+canvas.onclick = () => {
+  if (!$('#next').hidden) $('#next').click()
+}
+canvas.oncontextmenu = (e) => e.preventDefault()
 canvas.onpointerdown = (e) => {
   if (e.button || wave || !taps || held !== null) return
   pressedAt = performance.now()
@@ -337,6 +434,11 @@ canvas.onpointerleave = () => {
   }
 }
 canvas.onkeydown = (e) => {
+  if (!$('#next').hidden && (e.key === 'Enter' || e.key === ' ')) {
+    e.preventDefault()
+    $('#next').click()
+    return
+  }
   if (wave || !taps) return
   if (e.key === 'Escape') {
     preview = focus = -1
@@ -353,18 +455,31 @@ canvas.onkeydown = (e) => {
       // Prefer a straight line, then the nearest battery in that direction.
       // This also reaches disconnected islands on sparse boards.
       const cost = (i) => {
-        const dx = X(i) - X(focus), dy = Y(i) - Y(focus)
+        const dx = X(i) - X(focus),
+          dy = Y(i) - Y(focus)
         const [along, across] = Math.abs(d) === 1 ? [dx, dy] : [dy, dx]
-        return along * d > 0 && board[i] ? Math.abs(along) + 6 * Math.abs(across) : Infinity
+        return along * d > 0 && board[i]
+          ? Math.abs(along) + 6 * Math.abs(across)
+          : Infinity
       }
-      const nearest = board.map((_, i) => i).sort((a, b) => cost(a) - cost(b))[0]
+      const nearest = board
+        .map((_, i) => i)
+        .sort((a, b) => cost(a) - cost(b))[0]
       if (Number.isFinite(cost(nearest))) focus = nearest
     }
     draw()
   }
   if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault()
-    trigger(board[preview] ? preview : board[focus] ? focus : board[guide] ? guide : board.findIndex(Boolean))
+    trigger(
+      board[preview]
+        ? preview
+        : board[focus]
+          ? focus
+          : board[guide]
+            ? guide
+            : board.findIndex(Boolean),
+    )
   }
 }
 canvas.onfocus = () => {
@@ -380,22 +495,25 @@ $('#sound').onclick = () => {
   update(feedback)
 }
 $('#retry').onclick = restart
+$('#again').onclick = restart
 $('#next').onclick = () => {
   level++
   restart()
   canvas.focus({ preventScroll: true })
 }
 $('#undo').onclick = () => {
+  assisted = true
   preview = -1
   const old = historyStack.pop()
   board = old.board
   taps = old.taps
   chain = old.chain
-  guide = historyStack.length ? -1 : Circuit.lesson(level)?.guide ?? -1
+  guide = historyStack.length ? -1 : (Circuit.lesson(level)?.guide ?? -1)
   focus = -1
   update()
 }
 $('#hint').onclick = () => {
+  assisted = true
   preview = -1
   const path = Circuit.solve(board, taps)
   if (path) {
@@ -403,13 +521,26 @@ $('#hint').onclick = () => {
     const waves = Circuit.fire(board, guide)
     const left = waves[waves.length - 1].after.filter(Boolean).length
     const popped = board.filter(Boolean).length - left
-    update(left
-      ? 'The bolt pops ' + popped + ', leaving ' + left + ' for your next move.'
-      : 'The bolt starts a chain that clears all ' + popped + '.')
+    update(
+      left
+        ? 'The bolt pops ' +
+            popped +
+            ', leaving ' +
+            left +
+            ' for your next move.'
+        : 'The bolt starts a chain that clears all ' + popped + '.',
+    )
   } else update('No clear from here. Undo a tap.')
 }
 document.addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
+  if (
+    e.target === $('#boards') ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.altKey ||
+    e.repeat
+  )
+    return
   if (e.code === 'KeyR') restart()
   if (e.code === 'KeyU' && !$('#undo').disabled && $('#next').hidden)
     $('#undo').click()

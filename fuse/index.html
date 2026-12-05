@@ -25,9 +25,17 @@
         <p id="lesson"></p>
       </section>
       <div class="stats">
-        <div>Board<strong id="level"></strong></div>
+        <div class="picker">
+          Board ▾<strong id="level"></strong>
+          <select
+            id="boards"
+            aria-label="Choose a board or replay the lessons"
+          ></select>
+        </div>
         <div>Taps left<strong id="taps"></strong></div>
-        <div>Best chain<strong id="best"></strong></div>
+        <div title="Clear a board without Hint or Undo to earn a star">
+          Stars<strong id="stars"></strong>
+        </div>
       </div>
       <section class="board">
         <canvas
@@ -39,6 +47,7 @@
       </section>
       <footer>
         <div id="status" role="status"></div>
+        <button id="again" hidden>Replay for a star</button>
         <button id="next" hidden>Next board →</button>
         <div class="controls">
           <button id="undo">Undo</button><button id="retry">Retry</button
