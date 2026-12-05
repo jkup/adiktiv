@@ -7,5 +7,10 @@
     { "pattern": "adiktiv.jonkuperman.com", "custom_domain": true }
   ],
   "build": { "command": "node check.js && node build.js" },
-  "assets": { "directory": "./dist" }
+  "main": "worker.mjs",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/echo/", "/orbit/", "/bounce/", "/vault/", "/gulp/", "/fuse/"]
+  }
 }
