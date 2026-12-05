@@ -20,6 +20,8 @@ const Flight = (() => {
       last: null,
       chain: 0,
       bestChain: 0,
+      skips: 0,
+      bypass: null,
       stars: [],
     }
     function populate() {
@@ -28,6 +30,7 @@ const Flight = (() => {
         const a = s.stars[i - 1]
         s.stars.push({
           i,
+          gold: i >= 3 && (i % 5 === 3 || i % 11 === 7),
           x: i ? 200 + (i % 2 ? -1 : 1) * (35 + Math.sin(i * 12.77) * 31) : 205,
           y: i ? a.y - 265 - 20 * Math.sin(i * 4.1) - Math.min(i * 3, 63) : 0,
         })
@@ -39,7 +42,7 @@ const Flight = (() => {
       let best = null,
         d = Infinity
       for (let a of s.stars.slice(-13)) {
-        if (a === s.last && s.vy < 0) continue
+        if (s.vy < 0 && (a === s.last || a === s.bypass)) continue
         const r = Math.hypot(s.x - a.x, s.y - a.y)
         if (r < 187 && r < d) {
           best = a
@@ -62,6 +65,7 @@ const Flight = (() => {
         r: first ? R : Math.hypot(x, y),
         dir: first ? 1 : x * s.vy - y * s.vx >= 0 ? 1 : -1,
       }
+      s.bypass = null
       if (!first) emit('catch', a)
     }
     capture(s.stars[0], true)
@@ -70,20 +74,52 @@ const Flight = (() => {
       if (!s.orbit) return null
       const o = s.orbit,
         next = s.stars[o.a.i + 1]
-      const angle = o.t + (o.dir * Math.PI) / 2
-      const target = Math.atan2(next.y - s.y, next.x - s.x)
-      const error = Math.abs(
-        Math.atan2(Math.sin(angle - target), Math.cos(angle - target)),
-      )
-      const perfect = error < 0.35
+      // The painted windows and launch test share the same angles, even
+      // while the capture radius is settling into its circular orbit.
+      const dx = next.x - o.a.x,
+        dy = next.y - o.a.y
+      const mid =
+        Math.atan2(dy, dx) -
+        o.dir * Math.acos(Math.min(1, o.r / Math.hypot(dx, dy)))
+      const delta = (o.t - mid) * o.dir
+      const offset = Math.atan2(Math.sin(delta), Math.cos(delta))
+      const greenWidth = 0.35,
+        goldWidth = 0.15,
+        goldOffset = 0.69
+      const gold = o.a.gold && Math.abs(offset - goldOffset) <= goldWidth
+      const error = Math.abs(offset)
+      const perfect = gold || error <= greenWidth
+      const windows = {
+        mid,
+        greenWidth,
+        goldWidth,
+        goldMid: mid + o.dir * goldOffset,
+      }
+      if (gold) {
+        // Fly through the usual catch zone. Solve for the planet beyond
+        // it under the same semi-implicit gravity used by tick().
+        const far = s.stars[o.a.i + 2],
+          duration = 0.8
+        return {
+          vx: (far.x - s.x) / duration,
+          vy: (far.y - s.y) / duration - (G * (duration + step)) / 2,
+          perfect,
+          gold,
+          error,
+          windows,
+        }
+      }
       const speed = perfect ? 465 + Math.min(145, s.chain * 24) : 380
-      const a = perfect ? target : angle
+      const angle = perfect
+        ? Math.atan2(next.y - s.y, next.x - s.x)
+        : o.t + (o.dir * Math.PI) / 2
       return {
-        vx: Math.cos(a) * speed,
-        vy: Math.sin(a) * speed,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
         perfect,
+        gold,
         error,
-        target,
+        windows,
       }
     }
     // An interrupted touch is not a launch. Freeze until the next deliberate hold.
@@ -104,6 +140,10 @@ const Flight = (() => {
       if (s.time < 0.16 && s.orbit.a.i === 0) s.orbit.t = Math.PI
       const shot = launch()
       s.last = s.orbit.a
+      if (shot.gold) {
+        s.skips++
+        s.bypass = s.stars[s.last.i + 1]
+      }
       s.orbit = null
       s.vx = shot.vx
       s.vy = shot.vy

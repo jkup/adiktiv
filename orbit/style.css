@@ -171,3 +171,13 @@ footer {
     font-size: 15px;
   }
 }
+#hint span,
+#hint em {
+  font-size: clamp(11px, 3.6vw, 17px);
+  font-weight: 850;
+  font-style: normal;
+  color: #83ffda;
+}
+#hint em {
+  color: #ffda56;
+}

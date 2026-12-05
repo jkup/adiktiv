@@ -47,11 +47,20 @@ function notice(text, duration) {
   $('#notice').textContent = text
   until = s.time + duration
 }
-function eventFX(type) {
+function eventFX(type, shot) {
   if (type === 'perfect') {
     tone(325 + s.chain * 35, 990 + s.chain * 50, 0.23)
     flash = 0.36
-    notice(s.chain > 1 ? 'Perfect ×' + s.chain : 'Perfect!', 0.62)
+    if (shot.gold) tone(660, 1760, 0.42)
+    notice(
+      shot.gold
+        ? 'Planet skip!'
+        : s.chain > 1
+          ? 'Perfect ×' + s.chain
+          : 'Perfect!',
+      0.62,
+    )
+    $('#notice').style.color = shot.gold ? '#ffdc62' : '#83ffda'
   }
   if (type === 'launch') tone(145, 470)
   if (type === 'catch') tone(530, 300, 0.09)
@@ -91,7 +100,11 @@ function panel(pause) {
   $('#panel p').textContent = pause ? 'Paused' : 'Caught by the tide'
   $('h2').textContent = meters() + ' m'
   $('#panel div').textContent =
-    'Best ' + best + ' m · Perfect streak ' + s.bestChain
+    'Best ' +
+    best +
+    ' m · Best streak ' +
+    s.bestChain +
+    (s.skips ? ' · Skips ' + s.skips : '')
   $('#again').textContent = pause ? 'Resume' : 'Fly again'
 }
 function again() {
@@ -192,16 +205,16 @@ function glow(x, y, r, color) {
 }
 function planet(a, chosen) {
   const { x, y } = a
-  glow(x, y, 78, chosen ? '#9c67ffaa' : '#8957ef55')
+  glow(x, y, 78, a.gold ? '#ffae45aa' : chosen ? '#9c67ffaa' : '#8957ef55')
   circle(x, y, 75, null, chosen ? '#e9d3ff77' : '#936ce444', 1.4)
   c.save()
   c.translate(x, y)
   c.rotate(-0.48)
   const g = c.createLinearGradient(0, -30, 0, 30)
-  g.addColorStop(0, '#facbff')
-  g.addColorStop(0.36, '#ba72ff')
-  g.addColorStop(1, '#4717ae')
-  circle(0, 0, 29, g, '#dfadff', 1.5)
+  g.addColorStop(0, a.gold ? '#fffec9' : '#facbff')
+  g.addColorStop(0.36, a.gold ? '#ffd24d' : '#ba72ff')
+  g.addColorStop(1, a.gold ? '#d44b20' : '#4717ae')
+  circle(0, 0, 29, g, a.gold ? '#fff2b5' : '#dfadff', 1.5)
   c.save()
   c.clip()
   for (let i = 0; i < 5; i++) {
@@ -209,27 +222,51 @@ function planet(a, chosen) {
     c.fillRect(-31, -16 + i * 10, 62, 2 + i)
   }
   c.restore()
-  c.strokeStyle = '#f1b5ff'
+  c.strokeStyle = a.gold ? '#fff2a5' : '#f1b5ff'
   c.lineWidth = 3
   c.beginPath()
   c.ellipse(0, 0, 46, 10, 0, -0.65, Math.PI + 0.65)
   c.stroke()
   c.restore()
+  if (a.gold) chevrons(x, y, 10, '#481846')
+}
+function chevrons(x, y, size, color) {
+  c.strokeStyle = color
+  c.lineWidth = 3
+  c.beginPath()
+  for (const dy of [-4, 4]) {
+    c.moveTo(x - size, y + dy + size / 3)
+    c.lineTo(x, y + dy - size / 3)
+    c.lineTo(x + size, y + dy + size / 3)
+  }
+  c.stroke()
 }
 function guide() {
   const o = s.orbit,
     q = sim.launch(),
     a = o.a
-  // Where on the circle the outgoing tangent points to the following planet.
-  const next = s.stars[a.i + 1],
-    dx = next.x - a.x,
-    dy = next.y - a.y
-  const mid =
-    Math.atan2(dy, dx) -
-    o.dir * Math.acos(Math.min(1, o.r / Math.hypot(dx, dy)))
-  const color = q.perfect ? '#82ffcb' : '#fff6c2'
+  const { mid, greenWidth, goldMid, goldWidth } = q.windows
+  const color = q.gold ? '#ffda56' : q.perfect ? '#82ffcb' : '#fff6c2'
   circle(a.x, a.y, o.r, null, '#e1bcff66', 2)
-  circle(a.x, a.y, o.r, null, '#63ffba', 9, mid - 0.35, mid + 0.35)
+  circle(a.x, a.y, o.r, null, '#63ffba', 9, mid - greenWidth, mid + greenWidth)
+  if (a.gold) {
+    circle(
+      a.x,
+      a.y,
+      o.r,
+      null,
+      '#ffda56',
+      11,
+      goldMid - goldWidth,
+      goldMid + goldWidth,
+    )
+    chevrons(
+      a.x + (o.r + 23) * Math.cos(goldMid),
+      a.y + (o.r + 23) * Math.sin(goldMid),
+      7,
+      '#ffda56',
+    )
+  }
   let x = s.x,
     y = s.y,
     vx = q.vx,
@@ -244,7 +281,7 @@ function guide() {
     }
     circle(x, y, 2.6 - i * 0.06, color)
   }
-  if (q.perfect) circle(s.x, s.y, 20, null, '#82ffcb', 3)
+  if (q.perfect) circle(s.x, s.y, 20, null, color, 3)
 }
 function draw() {
   const offset = 463 + s.alt,
@@ -333,11 +370,16 @@ function draw() {
         ? 'Keep holding as you approach'
         : ''
   const waiting = s.phase === 'waiting'
-  const html = waiting ? '<strong>Hold to resume</strong>' : '<strong>' + text + '</strong><br>' + sub
+  const fork = s.orbit?.a.gold
+  const html = waiting
+    ? '<strong>Hold to resume</strong>'
+    : fork
+      ? '<span>Green to launch</span> · <em>Gold to skip a planet</em>'
+      : '<strong>' + text + '</strong><br>' + sub
   if (hint.innerHTML !== html) hint.innerHTML = html
   hint.style.top = s.phase === 'ready' ? '45%' : '15%'
-  hint.hidden = (!waiting && s.alt > 680) || s.phase === 'over'
-  $('#notice').hidden = waiting || s.time > until
+  hint.hidden = (!waiting && !fork && s.alt > 680) || s.phase === 'over'
+  $('#notice').hidden = waiting || fork || s.time > until
   $('#score b').textContent = meters() + ' m'
   $('#score span').textContent = 'Best ' + best + ' m'
 }

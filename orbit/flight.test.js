@@ -43,3 +43,31 @@ assert.equal(interrupted.s.y, y)
 interrupted.hold()
 interrupted.tick()
 assert(interrupted.s.y < y)
+
+// A held catch after a gold release must pass the nearer planet and
+// arrive at the next one. Green must still work on every planet.
+function fly(useGold) {
+  let expected = 0
+  const game = create((event, data) => {
+    if (event === 'perfect') expected += data.gold ? 2 : 1
+    if (event === 'catch') assert.equal(data.i, expected)
+  })
+  game.hold()
+  for (let i = 0; i < 120 * 60; i++) {
+    const orbit = game.s.orbit
+    if (orbit) {
+      const aim = game.launch()
+      if (useGold && orbit.a.gold ? aim.gold : aim.perfect && !aim.gold)
+        game.release()
+    } else game.hold()
+    game.tick()
+  }
+  assert.equal(game.s.phase, 'play')
+  return game.s
+}
+const safe = fly(false)
+const fast = fly(true)
+assert.equal(safe.skips, 0)
+assert(fast.skips >= 10)
+assert(fast.alt > safe.alt)
+console.log('Slipstream pause recovery, green route and gold skips passed')
