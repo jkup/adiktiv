@@ -30,13 +30,15 @@ let world = Reef.create(Math.random, eventFX),
   toastUntil = 0,
   swirl = -10,
   dirty = true
-const saved = read('run', null)
+const slot = runSlot('gulp.run')
+followRun(() => slot)
+const saved = slot.read()
 if (saved?.fish && saved.version === 1) {
   Object.assign(s, saved)
   played = true
 }
 function persist() {
-  save('run', played ? { ...s, version: 1 } : null)
+  slot.save(played ? { ...s, version: 1 } : null)
 }
 function initAudio() {
   if (!sound || !window.AudioContext) return
@@ -77,7 +79,7 @@ function eventFX(type, e) {
     return
   }
   const { x, y, k, points, chain } = e
-  best = Math.max(best, s.score)
+  best = Math.max(best, read('best', 0), s.score)
   save('best', best)
   const pitch =
     261.63 * 2 ** ([0, 3, 5, 7, 10, 12, 15, 17][Math.min(chain - 1, 7)] / 12)

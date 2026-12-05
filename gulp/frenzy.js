@@ -18,7 +18,7 @@ function put(key, val) {
     localStorage.setItem('frenzy.' + key, JSON.stringify(val))
   } catch {}
 }
-const today = new Date().toISOString().slice(0, 10)
+const today = () => new Date().toISOString().slice(0, 10)
 const fresh = () => Math.floor(Math.random() * 2147483646) + 1
 const stats = get('log', {
   level: 1,
@@ -28,6 +28,8 @@ const stats = get('log', {
   turns: 0,
   species: 0,
 })
+let previousStats = { ...stats }
+let slot
 let mode = get('mode', 'free'),
   sound = get('sound', true),
   world,
@@ -43,8 +45,8 @@ let mode = get('mode', 'free'),
   tip = '',
   until = 0,
   screen = ''
-if (mode !== 'free' && mode !== today) mode = today
-let linked = Hunt.challenge(location.search, today)
+if (mode !== 'free' && mode !== today()) mode = today()
+let linked = Hunt.challenge(location.search, today())
 if (linked) mode = linked.mode
 // Cosmetic rewards give long runs and short precision shots separate goals.
 const trails = [
@@ -101,17 +103,23 @@ const crowns = () => s.fish.filter((f) => f.crown).length
 const remaining = () =>
   crowns() + (crowns() === 1 ? ' crown left' : ' crowns left')
 function persist() {
-  put('run.' + mode, { s, angle, bending, prompted, tape: tape.save() })
+  if (!slot.save({ s, angle, bending, prompted, tape: tape.save() })) return
+  Object.assign(
+    stats,
+    mergeLog(get('log', previousStats), previousStats, stats),
+  )
+  previousStats = { ...stats }
   put('log', stats)
-  if (!linked) put('mode', mode)
 }
 function load(restart = false, seed, guided = !stats.lessonsCleared) {
-  const old = restart ? null : get('run.' + mode, null)
+  slot = runSlot('frenzy.run.' + mode)
+  const old = restart ? null : slot.read()
+  if (!linked) put('mode', mode)
   world = Hunt.create(
     seed ??
       old?.s.seed ??
       linked?.seed ??
-      (daily() ? Number(today.replaceAll('-', '')) : fresh()),
+      (daily() ? Number(mode.replaceAll('-', '')) : fresh()),
     eventFX,
     old?.s,
     daily(),
@@ -128,7 +136,7 @@ function load(restart = false, seed, guided = !stats.lessonsCleared) {
   cacheKey = ''
   Juice.reset()
   closePanel()
-  persist()
+  if (!old) persist()
   redraw = true
   if (s.phase === 'pick' || s.phase === 'over') panel(s.phase)
 }
@@ -169,7 +177,12 @@ function eventFX(type, e = {}) {
     if (daily() && s.level === 5) stats.dailyWins = (stats.dailyWins || 0) + 1
     if (s.guided && s.level === 2) stats.lessonsCleared = true
     stats.clears++
-    say('Reef cleared!  +' + e.bonus + ' bonus')
+    say(
+      (shots === 1 ? 'One-shot clear!' : 'Reef cleared!') +
+        '  +' +
+        e.bonus +
+        ' bonus',
+    )
     wait = 1.05
   }
   if (type === 'over') wait = 0.72
@@ -232,6 +245,11 @@ function icon(size) {
 }
 function ui() {
   dirty = false
+  const target = linked?.beat
+  $('#scoreLabel').textContent = target
+    ? (s.score > target ? 'Beat ✓ ' : 'Beat ') + target.toLocaleString()
+    : 'Score'
+  $('#scoreLabel').classList.toggle('target', !!target)
   $('#score').textContent = s.score.toLocaleString()
   $('#best').textContent = best().toLocaleString()
   $('#reef').textContent = daily()
@@ -341,16 +359,19 @@ function action(label, fn, style = '') {
   const b = document.createElement('button')
   b.textContent = label
   b.className = style
-  b.onclick = () => {
+  b.onclick = (event) => {
     Juice.unlock()
-    fn()
+    return fn(event)
   }
   $('#buttons').append(b)
   return b
 }
 function switchMode() {
+  changeDive(mode === 'free' ? today() : 'free')
+}
+function changeDive(next) {
   persist()
-  mode = mode === 'free' ? today : 'free'
+  mode = next
   if (linked) {
     linked = null
     history.replaceState(null, '', location.pathname)
@@ -484,7 +505,7 @@ function panel(kind) {
       ['One-shot clears', stats.aces || 0],
       ['Shots bent', stats.turns],
       ['Free dive best', get('best.free', 0)],
-      ['Daily best', get('best.' + today, 0)],
+      ['Daily best', get('best.' + today(), 0)],
     ]
     for (const [key, v] of rows)
       copy.insertAdjacentHTML(
@@ -539,6 +560,30 @@ function panel(kind) {
       location.href = 'classic.html'
     })
   }
+  if (['pick', 'over', 'menu'].includes(kind)) {
+    const target = linked?.beat
+    if (target) {
+      const result = document.createElement('p')
+      result.className = 'prize'
+      const margin = s.score - target
+      result.textContent =
+        margin > 0
+          ? 'You beat ' +
+            target.toLocaleString() +
+            ' by ' +
+            margin.toLocaleString() +
+            '!'
+          : margin === 0
+            ? 'Tied at ' + target.toLocaleString() + ' · One more point to win!'
+            : (1 - margin).toLocaleString() +
+              ' more to beat ' +
+              target.toLocaleString()
+      copy.prepend(result)
+    }
+    // Leave an unfinished or archived daily intact across midnight.
+    if (daily() && mode !== today())
+      action('Play today’s reef', () => changeDive(today()))
+  }
   if ((kind === 'pick' || kind === 'over') && s.rewards?.length) {
     const prize = document.createElement('p')
     prize.className = 'prize'
@@ -569,7 +614,7 @@ async function copyResult(event) {
         '/5 cleared · Shots ' +
         ((s.results || []).join('/') || '–')
       : '') +
-    '\nPlay the same dive · ' +
+    (s.score ? '\nCan you beat me? ' : '\nPlay the same dive · ') +
     link
   try {
     await navigator.clipboard.writeText(text)
@@ -577,7 +622,8 @@ async function copyResult(event) {
   } catch {
     const input = $('#copy input') || document.createElement('input')
     input.setAttribute('aria-label', 'Copy this challenge')
-    input.value = text
+    input.value = text.replace('\n', ' ')
+    button.textContent = 'Select and copy the challenge above'
     $('#copy').append(input)
     input.select()
   }
@@ -730,6 +776,13 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (!dialog.open && !wait) panel('menu')
     persist()
+  } else if (
+    daily() &&
+    mode !== today() &&
+    ['menu', 'pick', 'over'].includes(screen)
+  ) {
+    // A paused tab may have crossed midnight while its menu was open.
+    panel(screen)
   }
 })
 window.addEventListener('pagehide', persist)
@@ -919,6 +972,11 @@ function draw(dt) {
   Juice.draw(c, dt, p, moving, reduced)
   if (s.phase === 'moving' && s.combo > 1)
     label('×' + s.combo + ' chain', W / 2, 32, 22, '#ffe069')
+  if (s.phase === 'pick' && wait > 0 && s.shots === s.shotsMax - 1) {
+    const size = reduced ? 36 : 36 + 6 * Math.max(0, (wait - 0.8) * 4)
+    label('ONE SHOT!', W / 2, H / 2, size, '#ffe069')
+    label(s.combo + ' in the chain', W / 2, H / 2 + 35, 22)
+  }
   if (bending) {
     const mark = tape.junction()
     if (mark >= 0 && Math.abs(tape.index - mark) > 5) {
@@ -998,6 +1056,7 @@ function frame(now) {
 window.addEventListener('resize', resize)
 resize()
 soundUI()
-wear(trail)
+Juice.trail(trail)
 load()
+followRun(() => slot)
 requestAnimationFrame(frame)

@@ -526,26 +526,35 @@ const Hunt = (() => {
     }
     return { s, launch, redirect, step, choose, preview }
   }
-  // Challenge URLs carry a layout, never a score or someone else's save.
+  // A target is a comparison only. Never import it into a save or high score.
   function challenge(search, today) {
     const params = new URLSearchParams(search)
-    const day = params.get('daily')
+    const day = params.get('daily') === 'today' ? today : params.get('daily')
+    const raw = params.get('beat')
+    const beat = /^\d+$/.test(raw) && Number.isSafeInteger(+raw) ? +raw : 0
     if (
       /^\d{4}-\d{2}-\d{2}$/.test(day) &&
       day <= today &&
       Number.isFinite(Date.parse(day)) &&
       new Date(day).toISOString().startsWith(day)
     )
-      return { mode: day, seed: Number(day.replaceAll('-', '')), guided: false }
+      return {
+        mode: day,
+        seed: Number(day.replaceAll('-', '')),
+        guided: false,
+        beat,
+      }
     const seed = Number(params.get('dive'))
     if (!Number.isSafeInteger(seed) || seed < 1 || seed > 2147483646)
       return null
     const guided = params.get('lessons') === '1'
-    return { mode: 'shared.' + seed + '.' + Number(guided), seed, guided }
+    return { mode: 'shared.' + seed + '.' + Number(guided), seed, guided, beat }
   }
   function challengeQuery(s, mode) {
-    if (s.daily) return '?daily=' + mode
-    return '?dive=' + s.seed + (s.guided ? '&lessons=1' : '')
+    const layout = s.daily
+      ? '?daily=' + mode
+      : '?dive=' + s.seed + (s.guided ? '&lessons=1' : '')
+    return layout + (s.score > 0 ? '&beat=' + s.score : '')
   }
   return { W, H, names, perks, create, challenge, challengeQuery }
 })()

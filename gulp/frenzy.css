@@ -430,3 +430,9 @@ dialog:has(.trail) #buttons {
     display: none;
   }
 }
+#scoreLabel.target {
+  color: #ffe069;
+  letter-spacing: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

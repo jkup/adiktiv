@@ -216,3 +216,19 @@ test('Shared links reproduce free, guided and archived daily dives without using
   ])
     assert.equal(Hunt.challenge(invalid, '2026-12-06'), null)
 })
+test('Challenges preserve layout and target without importing a score', () => {
+  const today = '2026-12-06'
+  for (const query of ['?dive=61&lessons=1', '?daily=2026-12-05']) {
+    const link = Hunt.challenge(query, today)
+    const daily = query.startsWith('?daily')
+    const s = Hunt.create(link.seed, undefined, undefined, daily, link.guided).s
+    assert.equal(s.score, 0)
+    s.score = 12345
+    const next = Hunt.challenge(Hunt.challengeQuery(s, link.mode), today)
+    assert.deepEqual(next, { ...link, beat: 12345 })
+  }
+  for (const bad of ['-1', '1e5', 'Infinity', '9007199254740992', '1.5'])
+    assert.equal(Hunt.challenge('?dive=1&beat=' + bad, today).beat, 0)
+  assert.equal(Hunt.challenge('?daily=today', today).seed, 20261206)
+  assert.equal(Hunt.challenge('?daily=today', '2026-12-07').seed, 20261207)
+})
