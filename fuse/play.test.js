@@ -67,10 +67,25 @@ function element() {
 }
 let elements
 const $ = (key) => (elements[key] ??= element())
-function load(reduced = false) {
+let copied, destination
+function load(reduced = false, query = '') {
   elements = {}
   vm.runInNewContext(source, {
     Circuit,
+    URL,
+    location: {
+      href: 'https://example.test/fuse/' + query,
+      assign: (path) => {
+        destination = path
+      },
+    },
+    navigator: {
+      clipboard: {
+        writeText(message) {
+          copied = message
+        },
+      },
+    },
     window: {},
     Option: class {},
     document: {
@@ -116,7 +131,7 @@ assert.equal(storage.get('fuse.stars'), '[1,2,3]')
 assert.deepEqual(stars(), [])
 assert.match($('#sound').textContent, /off/i)
 const [left, middle, right] = lamps()
-assert.match(left.attrs['aria-label'], /right/i)
+assert.match(left.attrs['aria-label'], /right to row 3, column 3/i)
 left.onkeydown({ key: 'ArrowRight', preventDefault() {} })
 assert.equal(focused, middle)
 left.click()
@@ -133,6 +148,7 @@ assert.equal(lit(), 1, 'a wire never conducts backwards')
 assert.match($('#status').textContent, /No arrows lead out/)
 assert.equal($('#next').hidden, true)
 keydown({ key: 'u' })
+assert.equal(focused, lamps()[2])
 assert.equal(lit(), 0)
 solve(1)
 assert.deepEqual(stars(), [1], 'undo is free')
@@ -153,6 +169,7 @@ $('#retry').click()
 solve(2)
 assert.deepEqual(stars(), [1, 2])
 $('#next').click()
+assert.equal(focused, lamps()[0])
 solve(3)
 $('#next').click()
 solve(4)
@@ -198,6 +215,33 @@ load()
 assert.equal(storage.get('fuse.lights.legacyThrough'), '11')
 choose(12)
 solve(12)
+const saved = new Map(storage)
+load(false, '?board=42&utm_source=chat')
+assert.equal($('#picker').hidden, true)
+solve(42)
+assert.equal($('#goal').textContent, 'Challenge complete!')
+assert.deepEqual(
+  storage,
+  saved,
+  'a shared board leaves campaign progress intact',
+)
+$('#share').click()
+assert.match(copied, /https:\/\/example.test\/fuse\/\?board=42$/)
+$('#next').click()
+assert.equal(destination, './')
+load(false, '?board=11&v=1')
+assert.equal($('#wires').children.length, Circuit.level(11, true).edges.length)
+$('#share').click()
+assert.match(copied, /board=11&v=1$/)
+load(false, '?board=11')
+assert.equal($('#wires').children.length, Circuit.level(11).edges.length)
+solve(11)
+load(false, '?board=1e8')
+assert.equal(
+  +$('#level').textContent,
+  12,
+  'ignore invalid shared board numbers',
+)
 console.log(
   'Fusebox controls, animation, replay, hints, stars and saved progress passed.',
 )

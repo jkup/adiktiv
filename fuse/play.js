@@ -22,6 +22,20 @@ let unlocked = Math.max(level, read('lights.unlocked', 1))
 const legacyThrough = read('lights.legacyThrough', unlocked)
 save('lights.legacyThrough', legacyThrough)
 const stars = new Set(read('lights.stars', []))
+// A friend can try any shared board without changing their own campaign.
+const params = new URL(location.href).searchParams
+const requested = params.get('board')
+const challenge =
+  /^\d+$/.test(requested) && Number.isSafeInteger(+requested) && +requested > 0
+if (challenge) {
+  level = +requested
+  $('#picker').hidden = true
+  $('#home').hidden = false
+  $('#next').textContent = 'My boards →'
+  $('#stars').title = 'Shared challenge'
+}
+const legacy = () =>
+  level > 10 && (challenge ? +params.get('v') === 1 : level <= legacyThrough)
 let sound = read('sound', true),
   audio
 let puzzle, moves, lit, guide, assisted, playing, frame, replaying
@@ -52,6 +66,7 @@ function unlockAudio() {
   }
 }
 function picker() {
+  if (challenge) return
   const select = $('#boards')
   select.replaceChildren()
   for (let n = 1; n <= unlocked; n++)
@@ -138,7 +153,14 @@ function paint() {
     )
     const dirs = puzzle.edges
       .filter(([a]) => a === i)
-      .map(([, b]) => direction(i, b))
+      .map(
+        ([, b]) =>
+          direction(i, b) +
+          ' to row ' +
+          (row(b) + 1) +
+          ', column ' +
+          (col(b) + 1),
+      )
     el.setAttribute(
       'aria-label',
       `Row ${row(i) + 1}, column ${col(i) + 1}, ${on ? 'lit' : 'dark'}. ${dirs.length ? 'Arrows ' + dirs.join(', ') : 'No outgoing arrows'}${i === guide ? '. Suggested start' : ''}`,
@@ -153,21 +175,26 @@ function update(note) {
     stuck = !playing && !won && !left
   $('.board').classList.toggle('won', won)
   $('#level').textContent = String(level).padStart(2, '0')
-  $('#stars').textContent = '★ ' + stars.size
+  $('#stars').textContent = challenge ? 'Board ' + level : '★ ' + stars.size
   $('#taps').textContent = won
     ? 'Complete'
     : left + ' tap' + (left === 1 ? '' : 's') + ' left'
-  $('#goal').textContent = won
-    ? 'All lit up!'
-    : 'Light them all in ' +
+  if (won) {
+    $('#goal').textContent = challenge ? 'Challenge complete!' : 'All lit up!'
+    const retry = challenge
+      ? 'Try again without a hint.'
+      : 'Try again without a hint to earn a star.'
+    $('#lesson').textContent = assisted
+      ? retry
+      : (challenge ? '' : '★ ') + 'Board ' + level + ' solved without a hint.'
+  } else {
+    $('#goal').textContent =
+      'Light them all in ' +
       puzzle.taps +
       ' tap' +
       (puzzle.taps === 1 ? '' : 's')
-  $('#lesson').textContent = won
-    ? assisted
-      ? 'Try again without a hint to earn a star.'
-      : '★ Board ' + level + ' solved without a hint.'
-    : puzzle.text
+    $('#lesson').textContent = puzzle.text
+  }
   $('#sound').textContent = sound ? 'Sound on' : 'Sound off'
   $('#undo').hidden = $('#hint').hidden = won
   $('#retry').hidden = won && !assisted
@@ -177,21 +204,23 @@ function update(note) {
   $('#hint').disabled = !left || playing
   $('#next').hidden = !won
   $('#replay').hidden = !won
-  $('#status').textContent =
-    note ||
-    (won
-      ? lit.size +
+  if (!note) {
+    if (won)
+      note =
+        lit.size +
         ' lights · ' +
         moves.length +
         ' tap' +
         (moves.length === 1 ? '' : 's')
-      : stuck
-        ? missedStart(dark)
-        : moves.length
-          ? dark + ' still dark. Tap another starting light.'
-          : level <= 2
-            ? 'Try any light. You can always undo.'
-            : 'Power follows every arrow. Undo is free.')
+    else if (stuck) note = missedStart(dark)
+    else if (moves.length)
+      note = dark + ' still dark. Tap another starting light.'
+    else if (challenge)
+      note = 'Shared challenge · Can you solve it without a hint?'
+    else if (level <= 2) note = 'Try any light. You can always undo.'
+    else note = 'Power follows every arrow. Undo is free.'
+  }
+  $('#status').textContent = note
 }
 function missedStart(dark) {
   const last = moves[moves.length - 1].i
@@ -204,11 +233,11 @@ function missedStart(dark) {
 function restart() {
   cancelAnimationFrame(frame)
   playing = replaying = assisted = false
-  puzzle = Circuit.level(level, level <= legacyThrough)
+  puzzle = Circuit.level(level, legacy())
   moves = []
   lit = new Set()
   guide = puzzle.guide
-  save('lights.level', level)
+  if (!challenge) save('lights.level', level)
   picker()
   mount()
   paint()
@@ -236,11 +265,13 @@ function run(starts, replay) {
       replaying = false
       const won = lit.size === puzzle.nodes.length
       if (won) {
-        unlocked = Math.max(unlocked, level + 1)
-        if (!assisted) stars.add(level)
-        save('lights.unlocked', unlocked)
-        save('lights.stars', [...stars])
-        picker()
+        if (!challenge) {
+          unlocked = Math.max(unlocked, level + 1)
+          if (!assisted) stars.add(level)
+          save('lights.unlocked', unlocked)
+          save('lights.stars', [...stars])
+          picker()
+        }
         tone(0, true)
       }
       paint()
@@ -298,6 +329,36 @@ function navigate(e, i) {
   }
   lamps.get(nearest)?.focus()
 }
+$('#share').onclick = async () => {
+  const url = new URL('./', location.href)
+  url.searchParams.set('board', level)
+  if (legacy()) url.searchParams.set('v', 1)
+  const taps = puzzle.taps + (puzzle.taps === 1 ? ' tap' : ' taps')
+  const text =
+    'Fusebox · Board ' +
+    level +
+    '. Can you light every bulb in ' +
+    taps +
+    ' without a hint?'
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: 'Fusebox', text, url: url.href })
+      return
+    } catch (err) {
+      if (err.name === 'AbortError') return
+    }
+  }
+  const message = text + '\n' + url.href
+  try {
+    await navigator.clipboard.writeText(message)
+    $('#status').textContent = 'Challenge copied! Send it to a friend.'
+  } catch {
+    window.prompt('Copy this challenge', message)
+  }
+}
+function focusBoard() {
+  lamps.get(guide >= 0 ? guide : puzzle.nodes[0]).focus({ preventScroll: true })
+}
 $('#boards').onchange = (e) => {
   level = Number(e.target.value)
   restart()
@@ -309,12 +370,19 @@ $('#sound').onclick = () => {
   tone(0)
   $('#sound').textContent = sound ? 'Sound on' : 'Sound off'
 }
-$('#retry').onclick = restart
+$('#retry').onclick = () => {
+  restart()
+  focusBoard()
+}
 $('#next').onclick = () => {
   if (playing || lit.size !== puzzle.nodes.length) return
+  if (challenge) {
+    location.assign('./')
+    return
+  }
   level++
   restart()
-  lamps.get(guide)?.focus({ preventScroll: true })
+  focusBoard()
 }
 $('#replay').onclick = () => {
   if (!playing)
@@ -325,10 +393,12 @@ $('#replay').onclick = () => {
 }
 $('#undo').onclick = () => {
   if (playing || !moves.length) return
-  lit = new Set(moves.pop().before)
+  const last = moves.pop()
+  lit = new Set(last.before)
   guide = moves.length ? -1 : puzzle.guide
   paint()
   update()
+  lamps.get(last.i).focus({ preventScroll: true })
 }
 $('#hint').onclick = () => {
   if (playing) return
@@ -366,7 +436,10 @@ document.addEventListener('keydown', (e) => {
   )
     return
   const key = e.key.toLowerCase()
-  if (key === 'r') restart()
+  if (key === 'r') {
+    restart()
+    focusBoard()
+  }
   if (key === 'u' && !$('#undo').disabled && !$('#undo').hidden)
     $('#undo').click()
   if (key === 'h' && !$('#hint').disabled && !$('#hint').hidden)

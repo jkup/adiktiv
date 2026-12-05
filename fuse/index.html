@@ -30,7 +30,9 @@
   <body>
     <main>
       <header>
-        <a href="../">← Arcade</a><button id="sound">Sound on</button>
+        <a href="../">← Arcade</a>
+        <button id="share">Share board</button>
+        <button id="sound">Sound on</button>
       </header>
       <section class="intro">
         <h1>
@@ -42,7 +44,8 @@
         <p id="lesson"></p>
       </section>
       <div class="stats">
-        <label
+        <a id="home" href="./" hidden>My boards</a>
+        <label id="picker"
           >Board <span id="level"></span> ▾<select
             id="boards"
             aria-label="Choose a board"
@@ -54,7 +57,7 @@
           title="One star per board solved without a hint"
         ></span>
       </div>
-      <section class="board" aria-label="Circuit">
+      <section class="board" aria-label="Circuit" aria-describedby="goal lesson">
         <svg id="wires" viewBox="0 0 500 500" aria-hidden="true"></svg>
         <div id="lamps"></div>
       </section>
