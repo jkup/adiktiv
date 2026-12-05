@@ -223,7 +223,7 @@ canvas {
   user-select: none;
 }
 @media (orientation: portrait) and (max-height: 610px) {
-  main { min-width: 0; width: min(94vw, calc(100svh - 284px)); }
+  main { min-width: min(94vw, 260px); width: min(94vw, calc(100svh - 284px)); }
   #lesson { font-size: 13px; margin-bottom: 3px; }
   #status { margin-top: 5px; }
 }
