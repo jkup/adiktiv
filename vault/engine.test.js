@@ -57,3 +57,40 @@ for (let used = 1; used < 6; used++) {
 console.log(
   'Vault Zero payouts, banking, alarms, sweep, five-vault ending and all risk odds passed.',
 )
+
+// Cashing out, getting caught and overstaying all settle a bonus differently.
+function collect(room, faces) {
+  const s = { ...V.fresh(), room }
+  for (const face of faces) {
+    roll(s, face, (face % 6) + 1)
+    assert(V.pick(s, face))
+  }
+  return s
+}
+const pair = collect(2, [2, 5])
+assert.equal(V.bonus(pair), 2400)
+const haul = pair.cash + 2400
+V.bank(pair)
+assert.equal(pair.bank, haul)
+V.next(pair)
+assert.deepEqual(pair.hauls, [haul])
+const timed = collect(3, [1, 2, 3])
+assert.equal(V.bonus(timed), 3200)
+roll(timed, 4, 5)
+V.pick(timed, 4)
+assert.equal(V.bonus(timed), 0)
+const odd = collect(4, [1, 3, 5])
+assert.equal(V.bonus(odd), 6000)
+roll(odd, 1, 5)
+assert(odd.busted)
+assert.deepEqual(odd.hauls, [0])
+assert.equal(odd.bank, 0)
+const last = collect(5, [1, 2, 3, 4, 5])
+assert.equal(V.bonus(last), 9000)
+const bag = last.cash
+roll(last, 6, 5)
+const gain = V.prize(last, 6)
+V.pick(last, 6)
+assert.equal(last.bank, (bag + gain) * 2 + 9000)
+assert.equal(last.phase, 'done')
+console.log('Vault contracts and haul receipts passed.')

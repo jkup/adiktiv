@@ -2,6 +2,7 @@ const Vault = (() => {
   const fresh = () => ({
     room: 1,
     bank: 0,
+    hauls: [],
     cash: 0,
     used: [],
     dice: [],
@@ -22,10 +23,47 @@ const Vault = (() => {
     if (s.phase !== 'pick' || !s.dice.includes(face) || s.used.includes(face)) return 0
     return payout(s, face, s.dice[0] === s.dice[1])
   }
-  function finish(s, message, keep) {
+  // Bonuses stay at risk until the player leaves the vault.
+  function contract(s) {
+    const has = (n) => s.used.includes(n)
+    switch (s.room) {
+      case 2:
+        return { goal: 'Take both 2 and 5', value: 2400, met: has(2) && has(5) }
+      case 3:
+        if (s.used.length > 3) return null
+        return {
+          goal: 'Bank after exactly 3 picks',
+          value: 3200,
+          met: s.used.length === 3,
+          expires: true,
+        }
+      case 4:
+        return {
+          goal: 'Take all odd numbers (1, 3, 5)',
+          value: 6000,
+          met: [1, 3, 5].every(has),
+        }
+      case 5:
+        return { goal: 'Take at least 5 dice', value: 9000, met: s.used.length >= 5 }
+      default:
+        return null
+    }
+  }
+  function bonus(s) {
+    const job = contract(s)
+    return job && job.met ? job.value : 0
+  }
+  function finish(s, keep) {
+    const sweep = s.used.length === 6
+    const extra = bonus(s)
+    const haul = s.cash * (sweep ? 2 : 1) + extra
     s.busted = !keep
-    if (keep) s.bank += s.cash
-    s.message = message
+    s.hauls.push(keep ? haul : 0)
+    if (keep) s.bank += haul
+    s.message = keep
+      ? (sweep ? 'Clean sweep! Doubled your bag. ' : '') +
+        'Banked ' + money(haul) + (extra ? ' including a ' + money(extra) + ' bonus.' : '.')
+      : 'Two reds! Lost ' + money(haul) + ' from this vault.'
     s.cash = 0
     s.phase = s.room === 5 ? 'done' : 'between'
   }
@@ -34,7 +72,7 @@ const Vault = (() => {
     s.dice = [1 + Math.floor(6 * rand()), 1 + Math.floor(6 * rand())]
     s.phase = 'pick'
     if (s.dice.every((d) => s.used.includes(d))) {
-      finish(s, 'Alarm! Lost ' + money(s.cash) + ' from this vault.', false)
+      finish(s, false)
     } else if (s.dice.some((d) => s.used.includes(d))) {
       s.message = 'One red is safe! Take the other die.'
     } else if (s.dice[0] === s.dice[1]) {
@@ -52,22 +90,19 @@ const Vault = (() => {
     s.message = '+' + money(gain) + '! Now ' + face + ' turns red for future rolls.'
     s.used.push(face)
     s.phase = 'ready'
-    if (s.used.length === 6) {
-      s.cash *= 2
-      finish(s, 'Clean sweep! Doubled and banked ' + money(s.cash) + '.', true)
-    }
+    if (s.used.length === 6) finish(s, true)
     return true
   }
   function bank(s) {
     if (s.phase !== 'ready' || !s.cash) return false
-    finish(s, 'Escaped with ' + money(s.cash) + '.', true)
+    finish(s, true)
     return true
   }
   function next(s) {
     if (s.phase !== 'between') return false
-    Object.assign(s, fresh(), { bank: s.bank, room: s.room + 1 })
+    Object.assign(s, fresh(), { bank: s.bank, hauls: s.hauls, room: s.room + 1 })
     return true
   }
-  return { fresh, risk, payout, prize, money, roll, pick, bank, next }
+  return { fresh, risk, contract, bonus, payout, prize, money, roll, pick, bank, next }
 })()
 if (typeof module !== 'undefined') module.exports = Vault

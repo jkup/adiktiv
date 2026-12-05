@@ -47,10 +47,12 @@ function showRisk() {
   const count = s.used.length
   const next = faces.filter((n) => !s.used.includes(n))
   const rewards = next.map((n) => Vault.payout(s, n))
-  $('#risk').textContent = risk + '% chance of losing ' + money(s.cash)
+  const job = Vault.contract(s)
+  const loss = s.cash + (job && job.expires ? 0 : Vault.bonus(s))
+  $('#risk').textContent = risk + '% chance of losing ' + money(loss)
   $('.meter div').style.width = risk + '%'
   $('#upside').textContent = count === 5
-    ? 'Find the last number to double your bag and escape!'
+    ? 'Find ' + next[0] + ' to double your bag and escape!'
     : 'Safe roll adds ' + money(Math.min(...rewards)) + ' to ' +
       money(2 * Math.max(...rewards)) + '.'
 }
@@ -72,6 +74,21 @@ function draw(toss = false) {
   $('#bagLabel').textContent = done ? 'Final haul' : closed
     ? 'Banked so far' : 'In your bag'
   $('#cash').textContent = money(closed ? s.bank : s.cash)
+  const job = Vault.contract(s)
+  $('#job').hidden = closed || !job
+  if (job) {
+    $('#job').classList.toggle('earned', job.met)
+    $('#job').textContent = job.met
+      ? '✓ ' + money(job.value) + ' bonus ' +
+        (job.expires ? 'only if you bank now!' : 'when you bank')
+      : job.goal + ' for +' + money(job.value)
+  }
+  $('#receipt').hidden = !done
+  if (done) {
+    $('#receipt').innerHTML = s.hauls.map((haul, i) =>
+      '<li>Vault ' + (i + 1) + '<b>' + (haul ? money(haul) : 'Alarm') + '</b></li>',
+    ).join('')
+  }
   $('#status').textContent = s.message
   $('#status').classList.toggle('loss', busted)
   $('#dice').hidden = !(picking || busted)
@@ -93,7 +110,7 @@ function draw(toss = false) {
   $('#roll').innerHTML = done ? 'Play again' : closed ? 'Next vault →'
     : 'Roll again<small>×' + (s.used.length + 1) + ' payout</small>'
   $('#bank').hidden = $('#bank').disabled = !ready
-  $('#bank').innerHTML = 'Keep ' + money(s.cash) + '<small>Bank and leave</small>'
+  $('#bank').innerHTML = 'Keep ' + money(s.cash + Vault.bonus(s)) + '<small>Bank and leave</small>'
 }
 function pulse(el) {
   if (el.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches)

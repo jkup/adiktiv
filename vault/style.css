@@ -374,3 +374,31 @@ dialog::backdrop {
     padding: 12px 8px;
   }
 }
+#job {
+  display: inline-block;
+  margin: 6px auto;
+  padding: 6px 10px;
+  border: 1px solid #ffcf6377;
+  border-radius: 9px;
+  color: var(--gold);
+  background: #062e25;
+  font-size: 13px;
+}
+#job.earned {
+  background: var(--gold);
+  color: #062b1f;
+}
+#receipt {
+  margin: 12px auto;
+  padding: 0;
+  max-width: 300px;
+}
+#receipt li {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px;
+  border-bottom: 1px solid #ffffff40;
+}
+#receipt b {
+  color: var(--gold);
+}
