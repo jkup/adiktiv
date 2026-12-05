@@ -158,7 +158,7 @@ function eventFX(type, e = {}) {
     stats.level = Math.max(stats.level, s.level)
     if (s.portals?.length) say('Purple portals carry you straight through', 4)
     else if (s.guided && s.level === 2)
-      say('Shoot up past the crown, then rewind', 4)
+      say('Aim at the left crown, then rewind', 4)
     else if (s.level === 2) say('Avoid the spikes · Locks open as you grow', 4)
   }
   if (type === 'clear') {
@@ -312,7 +312,7 @@ function guidance(mark, moving) {
       : 'Keep eating to grow!'
   if (s.guided && s.shots === s.shotsMax) {
     if (s.level === 1) return 'Shoot up through three jellies to grow'
-    if (s.level === 2) return 'Shoot up past the crown, then rewind'
+    if (s.level === 2) return 'Aim at the left crown, then rewind'
   }
   return (
     (s.player.k === 9
