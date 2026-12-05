@@ -77,3 +77,40 @@ for (const id of ['frenzy', 'classic']) {
     c.fill()
   }
 }
+
+// Read the same device records the games use, including on back navigation.
+const records = {
+  'echo/': ['echoBest', 'Best '],
+  'vault/': ['vault.best', 'Best $'],
+  'orbit/': ['slip.best', 'Best ', ' m'],
+  'fuse/': ['fuse.best', 'Best chain ×'],
+  'bounce/': ['ink.best', 'Best '],
+  'gulp/': ['frenzy.best.free', 'Free dive best '],
+  'gulp/classic.html': ['gulp.best', 'Best '],
+}
+function refreshRecords() {
+  for (const game of games) {
+    const record = records[game.getAttribute('href')]
+    if (!record) continue
+    const [key, prefix, suffix = ''] = record
+    let score
+    try {
+      score = Number(localStorage.getItem(key))
+    } catch {
+      return
+    }
+    let label = game.querySelector('.record')
+    if (!Number.isFinite(score) || score <= 0) {
+      label?.remove()
+      continue
+    }
+    if (!label) {
+      label = document.createElement('strong')
+      label.className = 'record'
+      game.querySelector('div').append(label)
+    }
+    label.textContent = prefix + score.toLocaleString() + suffix
+  }
+}
+window.addEventListener('pageshow', refreshRecords)
+window.addEventListener('storage', refreshRecords)

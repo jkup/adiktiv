@@ -225,3 +225,10 @@ footer.wrap {
     transition: none;
   }
 }
+.record {
+  display: block;
+  margin-top: 10px;
+  color: var(--accent);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
