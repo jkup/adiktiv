@@ -1,154 +1,254 @@
-// A pulse always resolves a whole wave before looking for the next targets.
-// This makes crossing beams and simultaneous hits independent of scan order.
+// Wires never move. A light switches on once and sends power along its arrows.
 const Circuit = (() => {
-  const size = 5
-  function targets(board, i) {
-    const found = []
-    for (const step of [-5, 5, -1, 1]) {
-      for (let j = i + step; j >= 0 && j < 25; j += step) {
-        if (Math.abs(step) === 1 && Math.floor(j / 5) !== Math.floor(i / 5))
-          break
-        if (board[j]) {
-          found.push(j)
-          break
-        }
-      }
-    }
-    return found
-  }
-  function fire(board, i) {
-    if (!board[i]) return []
-    const a = board.slice(),
-      waves = []
-    let burst = [i]
+  function fire({ nodes, edges }, lit, start) {
+    const on = new Set(lit)
+    if (!nodes.includes(start) || on.has(start)) return []
+    const waves = []
+    let burst = [start]
     while (burst.length) {
-      for (const b of burst) a[b] = 0
-      const beams = burst.flatMap((b) => targets(a, b).map((t) => [b, t]))
-      const hits = new Set()
-      for (const [, t] of beams) {
-        a[t] = Math.max(0, a[t] - 1)
-        hits.add(t)
-      }
-      const next = [...hits].filter((t) => !a[t])
-      waves.push({ burst, beams, next, after: a.slice() })
-      burst = next
+      for (const i of burst) on.add(i)
+      const beams = edges.filter(([a, b]) => burst.includes(a) && !on.has(b))
+      waves.push({ burst, beams })
+      // Two paths can arrive together. Show both sparks, light the target once.
+      burst = [...new Set(beams.map(([, b]) => b))]
     }
     return waves
   }
-  function solve(board, limit) {
-    if (!board.some(Boolean)) return []
-    const missed = new Map()
-    function search(a, left) {
-      if (!a.some(Boolean)) return []
-      if (!left) return null
-      const key = a.join('')
-      if ((missed.get(key) || 0) >= left) return null
-      const options = []
-      a.forEach((n, i) => {
-        if (!n) return
-        const w = fire(a, i),
-          end = w[w.length - 1].after
-        options.push({ i, end, cost: end.reduce((x, y) => x + y, 0) })
-      })
-      options.sort((x, y) => x.cost - y.cost)
-      for (const { i, end } of options) {
-        const rest = search(end, left - 1)
-        if (rest) return [i, ...rest]
-      }
-      missed.set(key, left)
-      return null
+
+  // All lights reachable from one another form a group. Each group with no
+  // incoming wire needs exactly one tap. Visiting in reverse DFS finish order
+  // reaches these groups before anything downstream, even in a maze of loops.
+  function solve({ nodes, edges }, lit = []) {
+    const next = Array.from({ length: 25 }, () => [])
+    for (const [a, b] of edges) next[a].push(b)
+    const seen = new Set(lit)
+    function visit(i, order) {
+      if (seen.has(i)) return
+      seen.add(i)
+      for (const j of next[i]) visit(j, order)
+      if (order) order.push(i)
     }
-    for (let n = 1; n <= limit; n++) {
-      const path = search(board, n)
-      if (path) return path
+    const order = []
+    for (const i of nodes) visit(i, order)
+    seen.clear()
+    for (const i of lit) seen.add(i)
+    const starts = []
+    for (const i of order.reverse()) {
+      if (seen.has(i)) continue
+      starts.push(i)
+      visit(i)
     }
-    return null
+    return starts
   }
-  // Each opening isolates one rule before the larger generated circuits.
+
+  function puzzle(edges, text, guide = -1) {
+    const nodes = [...new Set(edges.flat())].sort((a, b) => a - b)
+    return { nodes, edges, taps: solve({ nodes, edges }).length, guide, text }
+  }
+
+  // Each path is a sequence of lights joined by arrows. Teach direction,
+  // turns, forks, joins, multiple starts and finally loops, one at a time.
   const lessons = [
     [
-      '00000/00000/01110/00000/00000',
-      1,
-      12,
-      'Tap the middle battery. Its sparks will pop both 1s.',
+      [[10, 12, 14]],
+      'Tap the left light. Watch the spark follow the arrows.',
+      10,
     ],
     [
-      '00100/00000/10201/00000/00100',
-      1,
-      12,
-      'Tap the 2. A tap pops any number. Sparks fly across gaps in straight lines.',
+      [[18, 8, 6, 16]],
+      'Start at the bottom right. The spark follows every turn.',
+      18,
     ],
     [
-      '00000/01010/00000/01020/00000',
-      1,
-      6,
-      'Tap the top left 1. Watch two sparks meet at the 2 and pop it together.',
+      [
+        [2, 12, 10, 20],
+        [12, 14, 24],
+      ],
+      'At a fork, sparks follow both arrows. Where should you start?',
     ],
     [
-      '00000/10200/00000/01021/00000',
-      2,
-      -1,
-      'Two separate rows, two taps. Which batteries need more than one spark?',
+      [
+        [6, 8, 18],
+        [6, 16, 18],
+      ],
+      'Two paths meet at one light. Either spark can light it.',
     ],
     [
-      '00100/01010/10201/02020/00100',
-      2,
-      -1,
-      'Set up a chain. A single spark turns a 2 into a 1 for your next tap.',
+      [
+        [10, 12, 22],
+        [14, 12],
+      ],
+      'Arrows only go one way. Find the two starting lights.',
     ],
     [
-      '00100/02120/11211/02120/00100',
-      1,
-      -1,
-      'One tap, one big chain. Look for a battery that can start several sparks.',
+      [
+        [6, 8, 18, 16, 6],
+        [8, 9],
+        [16, 15],
+      ],
+      'Try starting anywhere on the loop.',
     ],
     [
-      '00100/02120/11311/02120/00100',
-      1,
-      -1,
-      'A 3 needs three sparks or one direct tap. Can you clear the whole diamond?',
+      [
+        [5, 6, 16, 15, 5],
+        [6, 8, 9, 19, 18, 8],
+      ],
+      'Only one loop sends power to the other.',
     ],
     [
-      '01010/12021/00300/12021/01010',
-      2,
-      -1,
-      'Sparks only travel up, down, left and right. Which battery is isolated?',
+      [
+        [0, 2, 12, 22, 24],
+        [4, 14, 12, 10, 20],
+        [22, 20],
+      ],
+      'Find both starts. Trace the arrows backwards if you get stuck.',
+    ],
+    [
+      [
+        [2, 7, 8, 13, 12, 11, 6, 7],
+        [11, 16, 18, 13],
+        [16, 15],
+        [18, 19],
+      ],
+      'Can you light both loops with one tap?',
+    ],
+    [
+      [
+        [0, 1, 11, 10, 0],
+        [11, 12, 17, 22],
+        [4, 14, 13, 12],
+        [17, 15],
+        [17, 19],
+      ],
+      'One start is hidden in a loop.',
     ],
   ]
   function lesson(n) {
-    const entry = lessons[n - 1]
-    return entry && { guide: entry[2], text: entry[3] }
+    const [paths, text, guide] = lessons[n - 1]
+    const edges = paths.flatMap((path) =>
+      path.slice(1).map((to, i) => [path[i], to]),
+    )
+    return puzzle(edges, text, guide)
+  }
+
+  // Only join neighboring grid points. This guarantees a visible, unambiguous
+  // route for each spark, with no crossed wires or arrows through other lights.
+  const grid = []
+  for (let i = 0; i < 25; i++) {
+    if (i % 5 < 4) grid.push([i, i + 1])
+    if (i < 20) grid.push([i, i + 5])
   }
   function level(n) {
-    if (lesson(n)) {
-      const [layout, taps] = lessons[n - 1]
-      return { board: Array.from(layout.replace(/\//g, ''), Number), taps }
-    }
+    if (n <= lessons.length) return lesson(n)
     let seed = Math.imul(n, 2654435761)
-    const rand = () =>
+    const random = () =>
       (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
-    const taps = n < 12 ? 2 : n < 20 ? 3 : 4
-    let best
-    for (let attempt = 0; attempt < 22; attempt++) {
-      const board = Array.from({ length: 25 }, () => {
-        if (rand() < 0.27) return 0
-        const v = rand()
-        return v < 0.68 - 0.09 * taps ? 1 : v < 0.97 - 0.05 * taps ? 2 : 3
-      })
-      if (board.filter(Boolean).length < 12) continue
-      const solution = solve(board, taps)
-      if (!solution) continue
-      if (!best || solution.length > best.taps)
-        best = { board, taps: solution.length }
-      if (solution.length === taps) return best
-    }
-    return (
-      best || {
-        board: '0221102113330010020201031'.split('').map(Number),
-        taps: 2,
+    const pick = (items) => items[Math.floor(random() * items.length)]
+    const difficulty = Math.min(1, (n - lessons.length) / 30)
+    const count = Math.floor(10 + difficulty * 9 + random() * 5)
+    const budget = n < 17 ? 1 + (n % 2) : [2, 1, 3, 2, 1, 2, 3][n % 7]
+
+    function candidate() {
+      // Grow one connected shape, then grow a tree from each starting light.
+      const nodes = [12]
+      while (nodes.length < count) {
+        const [a, b] = pick(
+          grid.filter(([i, j]) => nodes.includes(i) !== nodes.includes(j)),
+        )
+        nodes.push(nodes.includes(a) ? b : a)
       }
-    )
+      const available = grid.filter(
+        ([a, b]) => nodes.includes(a) && nodes.includes(b),
+      )
+      const reached = new Set()
+      const edges = []
+      // Give every start its own first wire so no tap is wasted on an
+      // isolated light. Backtrack if a chosen pair blocks the remaining ones.
+      function seedTrees() {
+        if (reached.size === budget * 2) return true
+        const choices = available.filter(
+          ([a, b]) => !reached.has(a) && !reached.has(b),
+        )
+        while (choices.length) {
+          const [[a, b]] = choices.splice(
+            Math.floor(random() * choices.length),
+            1,
+          )
+          reached.add(a)
+          reached.add(b)
+          if (seedTrees()) {
+            if (random() < 0.5) connect(a, b)
+            else connect(b, a)
+            return true
+          }
+          reached.delete(a)
+          reached.delete(b)
+        }
+        return false
+      }
+      if (!seedTrees()) throw new Error('Too few distinct starting wires')
+      function connect(a, b) {
+        edges.push([a, b])
+        const i = available.findIndex(
+          ([x, y]) => x === Math.min(a, b) && y === Math.max(a, b),
+        )
+        available.splice(i, 1)
+      }
+      while (reached.size < count) {
+        const [a, b] = pick(
+          available.filter(([i, j]) => reached.has(i) !== reached.has(j)),
+        )
+        if (reached.has(a)) connect(a, b)
+        else connect(b, a)
+        reached.add(a)
+        reached.add(b)
+      }
+      // Extra paths can join or loop back, but must preserve the tap budget.
+      while (available.length && edges.length < count + 3) {
+        const [a, b] = pick(available)
+        if (random() < 0.5) connect(a, b)
+        else connect(b, a)
+        if (solve({ nodes, edges }).length < budget) edges.pop()
+      }
+      return puzzle(edges, 'Follow the arrows. Light every lamp.')
+    }
+
+    // Prefer long, branching chains. Avoid tiny throwaway starts and boards
+    // where almost any tap wins. Mix in starts hidden inside one-way loops.
+    function quality(p) {
+      const starts = solve(p)
+      const chains = starts.map((i) => fire(p, [], i))
+      const shortest = Math.min(...chains.map((waves) => waves.length))
+      const forks = chains.some((waves) =>
+        waves.some((w) => w.burst.length > 1),
+      )
+      const obvious = p.nodes.filter(
+        (i) => !p.edges.some(([, b]) => b === i),
+      ).length
+      const wanted = n % 4 === 0 ? budget : Math.max(0, budget - 1)
+      const choices = p.nodes.filter((i) => {
+        const lit = fire(p, [], i).flatMap((w) => w.burst)
+        return solve(p, lit).length < budget
+      }).length
+      return (
+        Math.min(shortest, 5) +
+        Number(forks) * 2 -
+        3 * Math.abs(obvious - wanted) -
+        (7 * choices) / count
+      )
+    }
+    let best,
+      score = -Infinity
+    for (let i = 0; i < 20; i++) {
+      const p = candidate()
+      const q = quality(p)
+      if (q > score) {
+        best = p
+        score = q
+      }
+    }
+    return best
   }
-  return { size, targets, fire, solve, level, lesson }
+  return { level, fire, solve }
 })()
 if (typeof module !== 'undefined') module.exports = Circuit
