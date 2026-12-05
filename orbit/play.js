@@ -27,7 +27,8 @@ let sim,
   until = 0,
   stamp = 0,
   acc = 0,
-  keys = false
+  keys = false,
+  dirty = true
 const meters = () => Math.floor(s.alt / 3)
 function initAudio() {
   if (muted || !window.AudioContext) return
@@ -84,6 +85,7 @@ function eventFX(type, shot) {
 }
 function storeBest() {
   try {
+    best = Math.max(best, Number(localStorage.getItem('slip.best')) || 0)
     localStorage.setItem('slip.best', best)
   } catch {}
 }
@@ -116,7 +118,8 @@ function panel(pause) {
         ? 'Challenge beaten!'
         : goal + 1 - meters() + ' m short'
   $('#copy').hidden = pause || meters() === 0
-  $('#copy').textContent = 'Copy challenge link'
+  $('#copy').textContent =
+    goal && meters() > goal ? 'Challenge back' : 'Challenge a friend'
   $('#link').hidden = true
   $('h2').textContent = meters() + ' m'
   $('#panel div').textContent =
@@ -126,6 +129,7 @@ function panel(pause) {
     s.bestChain +
     (s.skips ? ' · Skips ' + s.skips : '')
   $('#again').textContent = pause ? 'Resume' : 'Fly again'
+  $('#again').focus({ preventScroll: true })
 }
 function again() {
   if (!paused) reset()
@@ -139,6 +143,18 @@ function again() {
 $('#copy').onclick = async () => {
   const url = new URL(location.pathname, location.origin)
   url.searchParams.set('beat', meters())
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: 'Slipstream',
+        text: 'I flew ' + meters() + ' m in Slipstream. Can you beat me?',
+        url: url.href,
+      })
+      return
+    } catch (error) {
+      if (error.name === 'AbortError') return
+    }
+  }
   try {
     await navigator.clipboard.writeText(url.href)
     $('#copy').textContent = 'Challenge link copied!'
@@ -194,7 +210,8 @@ document.addEventListener('keydown', (e) => {
     }
     return
   }
-  if (e.code !== 'Space' || e.target.matches?.('#copy, #link')) return
+  if (e.code !== 'Space' || e.target.matches?.('button:not(#again), input, a'))
+    return
   e.preventDefault()
   if (e.repeat) return
   initAudio()
@@ -216,6 +233,7 @@ function resize() {
   canvas.width = Math.round(W * d)
   canvas.height = Math.round(H * d)
   c.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0)
+  dirty = true
 }
 window.addEventListener('resize', resize)
 function circle(x, y, r, f, stroke, lw = 1, start = 0, end = TAU) {
@@ -317,15 +335,55 @@ function guide() {
   }
   if (q.perfect) circle(s.x, s.y, 20, null, color, 3)
 }
+// The sky changes continuously with altitude. Keep gold, mint and bright
+// pink reserved for gameplay so the launch windows and tide stay legible.
+const skies = [
+  [0x120b34, 0x271051, 0x471379],
+  [0x051a39, 0x123362, 0x11516a],
+  [0x150d39, 0x412057, 0x702a52],
+  [0x070f29, 0x152751, 0x353d86],
+]
+let skyMeter = -1,
+  sky
+function atmosphere() {
+  const m = meters()
+  if (skyMeter === m) return sky
+  skyMeter = m
+  const stage = Math.floor(m / 400)
+  const blend = (m % 400) / 400
+  const a = skies[stage % skies.length]
+  const b = skies[(stage + 1) % skies.length]
+  sky = c.createLinearGradient(0, 0, 0, H)
+  for (let i = 0; i < 3; i++) {
+    const rgb = [16, 8, 0].map((shift) => {
+      const from = (a[i] >> shift) & 255
+      const to = (b[i] >> shift) & 255
+      return Math.round(from + (to - from) * blend)
+    })
+    sky.addColorStop([0, 0.55, 1][i], 'rgb(' + rgb.join(',') + ')')
+  }
+  return sky
+}
 function draw() {
   const offset = 463 + s.alt,
     t = reduced ? 0 : s.time
-  const bg = c.createLinearGradient(0, 0, 0, H)
-  bg.addColorStop(0, '#120b34')
-  bg.addColorStop(0.55, '#271051')
-  bg.addColorStop(1, '#471379')
-  c.fillStyle = bg
+  c.fillStyle = atmosphere()
   c.fillRect(0, 0, W, H)
+  // A distant crescent passes on alternating sides as you climb.
+  const drift = s.alt * 0.22
+  const left = Math.floor(drift / 1100) % 2 === 0
+  const x = left ? -30 : W + 30
+  const yMoon = (drift % 1100) - 180
+  if (yMoon < H + 150) {
+    c.save()
+    c.beginPath()
+    c.arc(x, yMoon, 140, 0, TAU)
+    c.clip()
+    c.fillStyle = '#cebaff15'
+    c.fillRect(0, 0, W, H)
+    circle(x + (left ? -34 : 34), yMoon + 10, 141, atmosphere())
+    c.restore()
+  }
   for (let i = 0; i < 155; i++) {
     const x = (i * 173) % W,
       y = (i * 83 + s.alt * (0.11 + (i % 4) * 0.07)) % H
@@ -412,15 +470,15 @@ function draw() {
           : 'Release on green'
         : s.held
           ? 'Seeking orbit…'
-          : 'Hold to catch'
+          : 'Hold again to catch!'
   const sub =
     s.phase === 'ready'
-      ? 'Release on green to launch'
+      ? 'Release on green, then hold again'
       : !s.orbit && s.held
         ? 'Keep holding as you approach'
         : ''
   const waiting = s.phase === 'waiting'
-  const fork = s.orbit?.a.gold || (!s.orbit && s.held && target?.gold)
+  const fork = s.orbit?.a.gold
   const html = waiting
     ? '<strong>Hold to resume</strong>'
     : fork
@@ -428,7 +486,10 @@ function draw() {
       : '<strong>' + text + '</strong><br>' + sub
   if (hint.innerHTML !== html) hint.innerHTML = html
   hint.style.top = s.phase === 'ready' ? '45%' : '15%'
-  hint.hidden = (!waiting && !fork && s.alt > 680) || s.phase === 'over'
+  // Never hide the catch cue while the player is drifting without a hold.
+  const needsCatch = !s.orbit && !s.held
+  hint.hidden =
+    (!waiting && !fork && !needsCatch && s.alt > 680) || s.phase === 'over'
   $('#notice').hidden = waiting || fork || s.time > until
   $('#score b').textContent = meters() + ' m'
   const record = goal
@@ -445,6 +506,7 @@ function frame(now) {
   while (acc >= step) {
     if (!paused && s.phase === 'play') {
       sim.tick()
+      dirty = true
       flash = Math.max(0, flash - step)
       if (!reduced) {
         trail.push({ x: s.x, y: s.y })
@@ -454,7 +516,8 @@ function frame(now) {
     }
     acc -= step
   }
-  draw()
+  if (dirty || (!paused && s.phase !== 'over')) draw()
+  dirty = false
   requestAnimationFrame(frame)
 }
 reset()
