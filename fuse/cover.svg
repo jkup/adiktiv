@@ -1,30 +1,87 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 360" width="600" height="360">
-<defs>
-<radialGradient id="burst"><stop stop-color="#fff674"/><stop offset=".48" stop-color="#ffaf0c"/><stop offset="1" stop-color="#e45109"/></radialGradient>
-<linearGradient id="cell" x2=".25" y2="1"><stop stop-color="#ffff89"/><stop offset="1" stop-color="#ffad16"/></linearGradient>
-<pattern id="dots" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="2.7" fill="#922408" opacity=".32"/></pattern>
-<g id="battery" stroke-linejoin="round">
-<rect x="-77" y="-54" width="154" height="148" rx="20" fill="#8b3215" stroke="#2c1817" stroke-width="10"/>
-<rect x="-77" y="-74" width="154" height="148" rx="20" fill="url(#cell)" stroke="#2c1817" stroke-width="10"/>
-<path d="M-65 29V-49Q-65-62-51-62H50" fill="none" stroke="#fff9be" stroke-width="7" stroke-linecap="round"/>
-<path d="M-53 61H49Q64 61 64 47V-22" fill="none" stroke="#f37817" stroke-width="6" stroke-linecap="round"/>
-<g fill="#49231c"><circle cx="-47" cy="-43" r="6"/><circle cx="47" cy="-43" r="6"/><circle cx="-47" cy="43" r="6"/><circle cx="47" cy="43" r="6"/>
-<path d="M-6-49H38L7-9H35L-26 53L-11 9H-38Z"/></g>
-</g>
-<path id="arc" d="M-9 217L64 174L48 212L133 164L122 194L259 155M349 182L470 143L451 181L510 149L499 184L617 117M298 140L355 52L322 59L378-13M290 213L225 305L268 290L216 377"/>
-</defs>
-<path fill="url(#burst)" d="M0 0H600V360H0Z"/>
-<path fill="#ffcf25" opacity=".7" d="M300 175L-8 28V-7H27ZM300 175L144-5H221ZM300 175L456-5H563ZM300 175L609 55V95ZM300 175L611 246V310ZM300 175L510 370H401ZM300 175L142 371H47ZM300 175L-9 304V256Z"/>
-<path fill="url(#dots)" d="M0 0H198L0 134ZM600 0H514L600 80ZM0 360V282L163 360ZM600 360H411L600 235Z"/>
-<path fill="#ffe565" d="M300 75L354 95L422 45L397 123L488 102L413 186L464 262L377 245L389 311L313 256L183 327L214 244L125 257L193 189L118 84L225 124L213 34Z"/>
-<g fill="none" stroke-linejoin="miter" stroke-miterlimit="5">
-<use href="#arc" stroke="#ff7400" stroke-width="23"/>
-<use href="#arc" stroke="#fff681" stroke-width="15"/>
-<use href="#arc" stroke="white" stroke-width="7"/>
-</g>
-<use href="#battery" transform="translate(73 112) rotate(-29) scale(.66)"/>
-<use href="#battery" transform="translate(516 232) rotate(24) scale(.75)"/>
-<use href="#battery" transform="translate(303 164) rotate(-13) scale(1.26)"/>
-<path fill="#fffef7" d="M201 46L208 71L232 79L208 85L201 112L194 85L169 79L194 71ZM425 224L429 244L451 251L429 256L425 277L418 256L398 251L418 244ZM120 255L124 268L139 272L124 276L120 290L116 276L101 272L116 268ZM491 35L496 49L511 54L496 58L491 75L486 58L472 54L486 49Z"/>
-<path fill="#442119" d="M148 35L163 55L128 31ZM405 71L429 32L444 41ZM107 323L173 284L145 315ZM465 329L446 296L487 337ZM552 83L578 59L580 78Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="360" viewBox="0 0 600 360">
+  <defs>
+    <radialGradient id="board" cx=".42" cy=".5" r=".72">
+      <stop stop-color="#673688"/><stop offset=".56" stop-color="#302573"/><stop offset="1" stop-color="#0c1138"/>
+    </radialGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#fff865"/><stop offset=".45" stop-color="#ffad00" stop-opacity=".85"/>
+      <stop offset=".75" stop-color="#ff8314" stop-opacity=".24"/><stop offset="1" stop-color="#ff8b00" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lit" x2=".2" y2="1">
+      <stop stop-color="#fffeb4"/><stop offset=".45" stop-color="#ffe72b"/><stop offset="1" stop-color="#ff9b00"/>
+    </linearGradient>
+    <linearGradient id="dark" x2=".25" y2="1">
+      <stop stop-color="#565699"/><stop offset=".6" stop-color="#222253"/><stop offset="1" stop-color="#131534"/>
+    </linearGradient>
+    <pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="4" r="2.3" fill="#baa7ff" opacity=".23"/>
+    </pattern>
+    <path id="spark" d="M0-20 5-5 17 0 5 4 0 20-4 4-17 0-4-4Z"/>
+    <path id="arrow" d="M-12-21 22 0-12 21Z" stroke-linejoin="round" stroke="#111029" stroke-width="7"/>
+    <path id="shine" d="M-40-15A43 43 0 0 1-14-40M-3-43H2" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="6"/>
+    <g id="off">
+      <circle cy="7" r="52" fill="#494477" stroke="#0b0d22" stroke-width="8"/>
+      <circle r="52" fill="#c6bdff" stroke="#0b0d22" stroke-width="7"/>
+      <circle r="39" fill="url(#dark)" stroke="#171434" stroke-width="5"/>
+      <use href="#shine" opacity=".75"/>
+      <circle r="10" fill="#8985c6"/>
+    </g>
+    <g id="on">
+      <circle r="110" fill="url(#glow)"/>
+      <circle cy="7" r="54" fill="#de6200" stroke="#31162a" stroke-width="7"/>
+      <circle r="54" fill="#fff78a" stroke="#361827" stroke-width="6"/>
+      <circle r="46" fill="url(#lit)" stroke="#ffb600" stroke-width="3"/>
+      <use href="#shine"/>
+      <path d="M38 17Q31 34 14 39" fill="none" stroke="#ff9200" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <path id="wires" d="M-30 180H670M250-50V430M462-40V400"/>
+    <path id="current" d="M-30 180H535M250 55V307M462 104V255"/>
+  </defs>
+  <path fill="url(#board)" d="M0 0H600V360H0Z"/>
+  <g transform="rotate(-9 300 180)">
+    <path fill="url(#dots)" d="M-60-70H660V430H-60Z"/>
+    <g fill="none" stroke="#8d84ff" stroke-width="4" opacity=".28">
+      <path d="M-40 39H55L93 77H146M-40 59H45L83 97H113M15 411V281H84L120 245M376-42V43L345 74M387 428V322L367 302V266M405 430V315L386 296M670 68H566L532 102M657 270H578L552 244"/>
+      <g fill="#aea8ff">
+        <circle cx="146" cy="77" r="5"/><circle cx="113" cy="97" r="5"/><circle cx="120" cy="245" r="5"/>
+        <circle cx="345" cy="74" r="5"/><circle cx="367" cy="266" r="5"/><circle cx="532" cy="102" r="5"/><circle cx="552" cy="244" r="5"/>
+      </g>
+    </g>
+    <circle cx="250" cy="180" r="189" fill="url(#glow)"/>
+    <path fill="#ffbf24" opacity=".7" d="M250 180 99 45 167 129ZM250 180 183 38 219 124ZM250 180 358 42 298 138ZM250 180 407 124 320 164ZM250 180 396 292 301 229ZM250 180 328 347 268 239ZM250 180 140 347 215 216ZM250 180 71 279 191 191Z"/>
+    <g fill="none" stroke-linecap="round">
+      <use href="#wires" stroke="#100f28" stroke-width="32"/>
+      <use href="#wires" stroke="#8886ce" stroke-width="15"/>
+      <use href="#current" stroke="#ff8500" stroke-width="20"/>
+      <use href="#current" stroke="#ffe53b" stroke-width="13"/>
+      <use href="#current" stroke="#fffcc1" stroke-width="5"/>
+    </g>
+    <use href="#on" transform="translate(46 180)"/>
+    <use href="#off" transform="translate(250 0)"/>
+    <use href="#off" transform="translate(250 360)"/>
+    <use href="#off" transform="translate(462 31) scale(.88)"/>
+    <use href="#off" transform="translate(462 329) scale(.88)"/>
+    <use href="#on" transform="translate(462 180) scale(.86)"/>
+    <use href="#spark" transform="translate(462 180) scale(1.28)" fill="#fff"/>
+    <use href="#on" transform="translate(250 180) scale(1.48)"/>
+    <path d="M258 128 215 190 245 190 234 232 289 163 259 163 273 128Z" fill="#342042" stroke="#342042" stroke-width="5" stroke-linejoin="round"/>
+    <g fill="#ffeb39">
+      <use href="#arrow" transform="translate(132 180)"/>
+      <use href="#arrow" transform="translate(370 180)"/>
+      <use href="#arrow" transform="translate(250 75) rotate(-90) scale(.89)"/>
+      <use href="#arrow" transform="translate(250 286) rotate(90) scale(.89)"/>
+      <use href="#arrow" transform="translate(462 105) rotate(-90)"/>
+      <use href="#arrow" transform="translate(462 255) rotate(90)"/>
+    </g>
+    <use href="#arrow" transform="translate(566 180)" fill="#b7acff"/>
+    <g fill="#fffc9c">
+      <use href="#spark" transform="translate(149 106) scale(.85)"/>
+      <use href="#spark" transform="translate(340 101)"/>
+      <use href="#spark" transform="translate(164 264)"/>
+      <use href="#spark" transform="translate(361 229) scale(.65)"/>
+      <use href="#spark" transform="translate(511 127) scale(.6)"/>
+      <use href="#spark" transform="translate(418 228) scale(.45)"/>
+      <circle cx="137" cy="127" r="4"/><circle cx="319" cy="273" r="5"/><circle cx="399" cy="144" r="4"/>
+    </g>
+  </g>
 </svg>

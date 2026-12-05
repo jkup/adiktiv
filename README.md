@@ -7,7 +7,7 @@ Seven browser games with original art. Each runs on desktop and mobile web with 
 | [Echo Room](echo/index.html) | Collect a crystal. Five seconds later, dodge the ghost replaying your path. |
 | [Vault Zero](vault/index.html) | Pick a die. Its face becomes an alarm. Bank or risk another roll. |
 | [Slipstream](orbit/index.html) | Hold to orbit, release on green, then hold again to catch the next planet. |
-| [Fusebox](fuse/index.html) | Tap a battery to pop it. Sparks travel along rows and columns. |
+| [Fusebox](fuse/index.html) | Tap a light. Power follows the arrows. Light every bulb within the tap limit. |
 | [Ink Bounce](bounce/index.html) | Angle a spring through a hoop. Three center hits launch a rocket. |
 | [Gulp! Frenzy](gulp/index.html) | Launch through the jellies, then rewind and turn mid-shot. |
 | [Gulp! Classic](gulp/classic.html) | Drop matching fish together to grow a whale. |

@@ -83,7 +83,7 @@ const records = {
   'echo/': ['echoBest', 'Best '],
   'vault/': ['vault.best', 'Best $'],
   'orbit/': ['slip.best', 'Best ', ' m'],
-  'fuse/': ['fuse.best', 'Best chain ×'],
+  'fuse/': ['fuse.lights.stars', 'Stars ★ '],
   'bounce/': ['ink.best', 'Best '],
   'gulp/': ['frenzy.best.free', 'Free dive best '],
   'gulp/classic.html': ['gulp.best', 'Best '],
@@ -95,7 +95,11 @@ function refreshRecords() {
     const [key, prefix, suffix = ''] = record
     let score
     try {
-      score = Number(localStorage.getItem(key))
+      const value = localStorage.getItem(key)
+      score =
+        key === 'fuse.lights.stars'
+          ? JSON.parse(value || '[]').length
+          : Number(value)
     } catch {
       return
     }
@@ -132,7 +136,9 @@ share.onclick = async () => {
     await navigator.clipboard.writeText(url)
     share.textContent = 'Link copied!'
     clearTimeout(restoreLabel)
-    restoreLabel = setTimeout(() => { share.textContent = 'Share arcade' }, 2200)
+    restoreLabel = setTimeout(() => {
+      share.textContent = 'Share arcade'
+    }, 2200)
   } catch {
     window.prompt('Copy the arcade link', url)
   }
