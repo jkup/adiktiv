@@ -162,12 +162,14 @@
       <section>
         <canvas
           tabindex="0"
-          aria-label="Draw a spring under the ball. Arrow keys position the spring, Space inks it."
+          aria-label="Draw a spring under the ball. Arrow keys position the spring, Space inks it. Hold A or D with Space to tilt toward a pink hoop."
         ></canvas>
         <div id="panel" hidden>
           <article>
             <h2></h2>
             <p></p>
+            <p id="tricks"></p>
+            <p id="chain"></p>
             <button id="again"></button>
           </article>
         </div>
@@ -176,7 +178,7 @@
         <span id="best">Best 0</span><button id="sound">Sound on</button
         ><button id="restart">Retry</button>
       </footer>
-      <p id="help">Tap for a flat spring. Draw a slope to steer.</p>
+      <p id="help">Tap to bounce. Draw a slope to hit pink hoops.</p>
     </main>
     <script src="engine.js"></script>
     <script src="play.js"></script>

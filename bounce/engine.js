@@ -19,6 +19,13 @@ const Ink = (() => {
       hits: 0,
       combo: 0,
       stars: 0,
+      hoop: null,
+      tricks: 0,
+      trickPoints: 0,
+      streak: 0,
+      bestStreak: 0,
+      banks: 0,
+      rockets: 0,
       items: [],
       nextY: 65,
       rocket: 0,
@@ -35,7 +42,7 @@ const Ink = (() => {
     }
     populate()
     function score() {
-      return Math.floor((245 - s.top) / 10) + s.stars * 5
+      return Math.floor((245 - s.top) / 10) + s.stars * 5 + s.trickPoints
     }
     function pad(x, y, dx = 0, dy = 0) {
       if (s.phase === 'over') return
@@ -55,49 +62,109 @@ const Ink = (() => {
       }
       s.phase = 'play'
     }
-    function step() {
-      if (s.phase !== 'play') return
-      s.time += dt
-      s.rocket = Math.max(0, s.rocket - dt)
-      const ox = s.x,
-        oy = s.y
-      s.vy += 1470 * dt
-      s.x += s.vx * dt
-      s.y += s.vy * dt
-      if (s.x < R || s.x > W - R) {
-        s.x = clamp(s.x, R, W - R)
-        s.vx *= -1
-        emit('wall')
+    // Place the next hoop off the natural landing line. A player who
+    // catches at a comfortable height can reach it with a single tilt.
+    function offerHoop() {
+      if (s.hoop) s.streak = 0
+      const projected = s.x + s.vx * 0.46
+      const landing =
+        projected < R
+          ? 2 * R - projected
+          : projected > W - R
+            ? 2 * (W - R) - projected
+            : projected
+      const gap = 100 + Math.min(44, s.tricks * 5)
+      const side = landing < W / 2 ? 1 : -1
+      s.hoop = {
+        x: clamp(landing + side * gap, 48, W - 48),
+        y: s.y - 108,
       }
-      const p = s.pad
+    }
+    // The dotted aiming guide runs the same collisions as the real shot.
+    function preview() {
+      if (!s.pad) return []
+      const b = { ...s, pad: { ...s.pad } }
+      const dots = []
+      let risingFrames = 0
+      for (let i = 0; i < 280; i++) {
+        move(b, false)
+        if (b.hits === s.hits) {
+          if (!b.pad || b.y > s.cam + H + R) break
+          continue
+        }
+        if (b.vy >= 0 || b.y < s.cam) break
+        if (risingFrames++ % 4 === 0) dots.push({ x: b.x, y: b.y })
+      }
+      return dots
+    }
+    function move(b, live) {
+      const ox = b.x,
+        oy = b.y
+      b.vy += 1470 * dt
+      b.x += b.vx * dt
+      b.y += b.vy * dt
+      if (b.x < R || b.x > W - R) {
+        b.x = clamp(b.x, R, W - R)
+        b.vx *= -1
+        b.banked = true
+        if (live) emit('wall')
+      }
+      const p = b.pad
       if (p) {
         p.life -= dt
         const before = oy + R - p.y - (ox - p.x) * p.slope
-        const after = s.y + R - p.y - (s.x - p.x) * p.slope
-        const u = (s.x - p.x) / (p.w / 2)
+        const after = b.y + R - p.y - (b.x - p.x) * p.slope
+        const u = (b.x - p.x) / (p.w / 2)
         if (
-          s.vy > 0 &&
+          b.vy > 0 &&
           before <= 7 &&
           after >= 0 &&
           Math.abs(u) <= 1 + 10 / p.w
         ) {
           const perfect = Math.abs(u) <= 0.32
-          s.hits++
-          s.combo = perfect ? s.combo + 1 : 0
-          const rocket = perfect && s.combo % 3 === 0
-          s.y -= after
-          s.vy = rocket ? -1560 : perfect ? -1130 : -1000
-          s.vx = clamp(
-            s.vx * 0.3 + p.slope * 590 + u * 150 + (s.hits === 1 ? 82 : 0),
+          b.hits++
+          b.combo = perfect ? b.combo + 1 : 0
+          const rocket = perfect && b.combo % 3 === 0
+          b.y -= after
+          b.vy = rocket ? -1560 : perfect ? -1130 : -1000
+          b.vx = clamp(
+            b.vx * 0.3 + p.slope * 590 + u * 150 + (b.hits === 1 ? 82 : 0),
             -450,
             450,
           )
           // A little drift prevents endless vertical tapping in one spot.
-          if (Math.abs(s.vx) < 54) s.vx = s.x > W / 2 ? -75 : 75
-          s.rocket = rocket ? 1 : 0
-          s.pad = null
-          emit('bounce', { perfect, rocket, p })
-        } else if (p.life <= 0) s.pad = null
+          if (Math.abs(b.vx) < 54) b.vx = b.x > W / 2 ? -75 : 75
+          b.rocket = rocket ? 1 : 0
+          b.pad = null
+          b.banked = false
+          b.tilted = Math.abs(p.slope) >= 0.12
+          if (live) {
+            if (rocket) b.rockets++
+            emit('bounce', { perfect, rocket, p })
+          }
+        } else if (p.life <= 0) b.pad = null
+      }
+    }
+    function step() {
+      if (s.phase !== 'play') return
+      s.time += dt
+      s.rocket = Math.max(0, s.rocket - dt)
+      const rising = s.vy < 0
+      move(s, true)
+      if (rising && s.vy >= 0) offerHoop()
+      const hoop = s.hoop
+      // Rockets attract stars, but a hoop always requires an actual hit.
+      if (hoop && s.vy < 0 && Math.hypot(s.x - hoop.x, s.y - hoop.y) <= 40) {
+        s.hoop = null
+        s.tricks++
+        s.streak++
+        s.bestStreak = Math.max(s.bestStreak, s.streak)
+        if (s.banked) s.banks++
+        const points =
+          (60 + (s.tilted ? 40 : 0) + (s.banked ? 60 : 0)) *
+          Math.min(3, s.streak)
+        s.trickPoints += points
+        emit('trick', { ...hoop, points, banked: s.banked, tilted: s.tilted })
       }
       s.top = Math.min(s.top, s.y)
       s.cam = Math.min(s.cam, s.y - 238)
@@ -115,7 +182,7 @@ const Ink = (() => {
         emit('over')
       }
     }
-    return { s, step, pad, score }
+    return { s, step, pad, score, preview }
   }
   return { W, H, R, dt, create }
 })()

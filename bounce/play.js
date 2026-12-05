@@ -20,6 +20,7 @@ let best = 0,
   trail = [],
   banner = '',
   until = 0,
+  aimTime = 0,
   impact = 0
 try {
   best = +localStorage.getItem('ink.best') || 0
@@ -56,23 +57,31 @@ function eventFX(type, e) {
     return
   }
   const star = type === 'star'
-  if (star) {
+  const trick = type === 'trick'
+  if (trick) {
+    const name = e.banked ? 'BANK SHOT' : e.tilted ? 'TRICK SHOT' : 'HOOP'
+    banner = name + ' +' + e.points
+    until = s.time + 0.83
+    for (let i = 0; i < 3; i++)
+      tone(620 * 1.26 ** i, 840 * 1.26 ** i, 0.18, i * 0.058)
+  } else if (star) {
     tone(980, 1380)
     fx.push({ x: e.x, y: e.y, life: 0.65, vx: 0, vy: -80, text: '+5' })
   } else {
+    aimTime = 0
     impact = s.time
     banner = e.rocket ? 'ROCKET!' : e.perfect ? 'BULLSEYE!' : 'BOING!'
     until = s.time + 0.62
-    tone(180, 520 + s.combo * 45, 0.21)
+    tone(180, 520 + (s.combo % 3) * 90, 0.21)
     if (e.rocket)
       for (let i = 0; i < 6; i++)
         tone(420 + i * 130, 520 + i * 160, 0.2, i * 0.05)
   }
   if (!reduced)
-    for (let i = 0; i < 15; i++)
+    for (let i = 0; i < (trick ? 32 : 15); i++)
       fx.push({
-        x: star ? e.x : s.x,
-        y: star ? e.y : s.y,
+        x: star || trick ? e.x : s.x,
+        y: star || trick ? e.y : s.y,
         life: 0.32 + Math.random() * 0.22,
         vx: Math.random() * 400 - 200,
         vy: Math.random() * 370 - 120,
@@ -92,7 +101,21 @@ function panel() {
   const over = s.phase === 'over'
   $('#panel').hidden = !over && !paused
   $('h2').textContent = over ? 'Splat!' : 'Paused'
-  $('article p').textContent = game.score() + ' points · ' + s.hits + (s.hits === 1 ? ' bounce' : ' bounces')
+  $('article p').textContent =
+    game.score() +
+    ' points · ' +
+    s.hits +
+    (s.hits === 1 ? ' bounce' : ' bounces')
+  $('#tricks').textContent = s.tricks
+    ? s.tricks +
+      (s.tricks === 1 ? ' hoop' : ' hoops') +
+      ' · +' +
+      s.trickPoints +
+      ' points'
+    : 'Draw a slope to hit pink hoops.'
+  $('#chain').textContent = s.tricks
+    ? 'Best chain ' + s.bestStreak + ' · Wall shots ' + s.banks
+    : 'Chain hoops for up to 3× points.'
   $('#again').textContent = over ? 'Bounce again' : 'Resume'
   $('#pause').textContent = paused ? '▶' : 'Ⅱ'
   $('#pause').setAttribute('aria-label', paused ? 'Resume' : 'Pause')
@@ -111,7 +134,7 @@ function reset() {
   keys.clear()
   fx = []
   trail = []
-  until = impact = 0
+  until = impact = aimTime = 0
   record()
   panel()
 }
@@ -286,6 +309,26 @@ function spring(p) {
   line(x - w * 0.32, y - h * 0.32, x + w * 0.32, y + h * 0.32, sun, 8)
   c.restore()
 }
+function hoop() {
+  const { x } = s.hoop,
+    y = s.hoop.y - s.cam
+  const pulse = reduced ? 0 : 2 * Math.sin(s.time * 6)
+  oval(x, y + 2, 34 + pulse, 34 + pulse, null, ink, 12)
+  oval(x, y, 34 + pulse, 34 + pulse, null, pink, 7)
+  c.setLineDash([8, 12])
+  oval(x, y, 34 + pulse, 34 + pulse, null, paper, 5)
+  c.setLineDash([])
+  const mult = Math.min(3, s.streak + 1)
+  label(mult > 1 ? mult + '×' : '+60', x, y + 6, 17, paper)
+}
+function guide() {
+  const dots = game.preview()
+  const hit =
+    s.hoop && dots.some((p) => Math.hypot(p.x - s.hoop.x, p.y - s.hoop.y) <= 40)
+  for (const p of dots)
+    oval(p.x, p.y - s.cam, 4, 4, hit ? '#65ffac' : paper, ink, 1.8)
+  if (hit) oval(s.hoop.x, s.hoop.y - s.cam, 43, 43, null, '#65ffac', 4)
+}
 function draw() {
   const g = c.createLinearGradient(0, 0, 0, 620)
   g.addColorStop(0, s.rocket ? '#a68cf9' : '#28c7ef')
@@ -311,7 +354,28 @@ function draw() {
       b = trail[i]
     line(a.x, a.y - s.cam, b.x, b.y - s.cam, s.rocket ? sun : paper, i * 1.2)
   }
-  if (s.pad) spring(s.pad)
+  if (s.hoop) hoop()
+  if (s.pad) {
+    guide()
+    spring(s.pad)
+  } else if (
+    s.hoop &&
+    s.vy >= 0 &&
+    s.y - s.cam < 390 &&
+    !s.tricks &&
+    s.hits <= 4
+  ) {
+    const right = s.hoop.x > s.x
+    label('Draw a slope toward the pink hoop', 200, 526, 17)
+    // The ball launches toward the lower end of the tilted spring.
+    spring({
+      x: 200,
+      y: 570 + s.cam,
+      w: 90,
+      slope: right ? 0.43 : -0.43,
+      life: 0.24,
+    })
+  }
   if (cursor) {
     c.globalAlpha = 0.42
     spring({ ...cursor, y: cursor.y + s.cam, w: 125, slope: 0, life: 1 })
@@ -335,7 +399,7 @@ function draw() {
   label(Math.floor((245 - s.top) / 10) + ' m', 384, 39, 20, paper, 'right')
   for (let i = 0; i < 3; i++)
     oval(176 + i * 24, 28, 8, 8, i < s.combo % 3 ? sun : paper, ink, 2.5)
-  if (until > s.time) label(banner, 200, 94, 29, sun)
+  if (until > s.time && !(s.hoop && s.vy >= 0)) label(banner, 200, 94, 29, sun)
 }
 let last = 0,
   acc = 0
@@ -361,7 +425,14 @@ function frame(now) {
         ),
       )
     }
-    acc += delta
+    // Give a short aiming window per descent, even on a small touchscreen.
+    // Repeated taps cannot extend it.
+    const aiming =
+      s.vy > 0 && s.hits && pointer && pointer.hits === s.hits && aimTime < 0.65
+    if (aiming) aimTime += delta
+    const learning =
+      s.hoop && s.vy >= 0 && !s.tricks && s.hits <= 3 && s.y - s.cam < 380
+    acc += delta * (aiming ? 0.38 : learning ? 0.62 : 1)
     while (acc >= Ink.dt) {
       game.step()
       acc -= Ink.dt
