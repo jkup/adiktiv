@@ -5,6 +5,11 @@ const $ = (q) => document.querySelector(q),
 const { W, H, step } = Flight,
   TAU = Math.PI * 2
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+const requested = Number(new URL(location.href).searchParams.get('beat'))
+const goal =
+  Number.isSafeInteger(requested) && requested > 0 && requested < 1e9
+    ? requested
+    : 0
 let best = 0,
   muted = false
 try {
@@ -17,6 +22,7 @@ let sim,
   pointer = null,
   audio,
   trail = [],
+  burst = null,
   flash = 0,
   until = 0,
   stamp = 0,
@@ -49,7 +55,11 @@ function notice(text, duration) {
 }
 function eventFX(type, shot) {
   if (type === 'perfect') {
-    tone(325 + s.chain * 35, 990 + s.chain * 50, 0.23)
+    const pitch = Math.min(12, s.chain)
+    tone(325 + pitch * 35, 990 + pitch * 50, 0.23)
+    const milestone = s.chain === 3 || s.chain % 5 === 0
+    if (milestone && !shot.gold) tone(494, 1480, 0.36)
+    burst = shot.gold || milestone ? { x: s.x, y: s.y, gold: shot.gold } : null
     flash = 0.36
     if (shot.gold) tone(660, 1760, 0.42)
     notice(
@@ -82,6 +92,7 @@ function reset() {
   sim = Flight.create(eventFX)
   s = sim.s
   trail = []
+  burst = null
   flash = until = acc = 0
   paused = false
   pointer = null
@@ -97,7 +108,16 @@ function panel(pause) {
   keys = false
   $('#pause').hidden = true
   $('#panel').hidden = false
-  $('#panel p').textContent = pause ? 'Paused' : 'Caught by the tide'
+  $('#panel p').textContent = pause
+    ? 'Paused'
+    : !goal
+      ? 'Caught by the tide'
+      : meters() > goal
+        ? 'Challenge beaten!'
+        : goal + 1 - meters() + ' m short'
+  $('#copy').hidden = pause || meters() === 0
+  $('#copy').textContent = 'Copy challenge link'
+  $('#link').hidden = true
   $('h2').textContent = meters() + ' m'
   $('#panel div').textContent =
     'Best ' +
@@ -115,6 +135,20 @@ function again() {
     $('#pause').hidden = false
   }
   canvas.focus({ preventScroll: true })
+}
+$('#copy').onclick = async () => {
+  const url = new URL(location.pathname, location.origin)
+  url.searchParams.set('beat', meters())
+  try {
+    await navigator.clipboard.writeText(url.href)
+    $('#copy').textContent = 'Challenge link copied!'
+  } catch {
+    const input = $('#link')
+    input.value = url.href
+    input.hidden = false
+    input.focus()
+    input.select()
+  }
 }
 $('#again').onclick = again
 $('#pause').onclick = () => panel(true)
@@ -160,7 +194,7 @@ document.addEventListener('keydown', (e) => {
     }
     return
   }
-  if (e.code !== 'Space') return
+  if (e.code !== 'Space' || e.target.matches?.('#copy, #link')) return
   e.preventDefault()
   if (e.repeat) return
   initAudio()
@@ -317,23 +351,39 @@ function draw() {
     c.stroke()
     circle(target.x, target.y, 50, null, s.held ? '#82ffcb' : '#f3cdff', 2)
   }
-  if (!reduced)
+  if (!reduced) {
+    const colors =
+      s.chain >= 10
+        ? ['#ff5490', '#ffb052', '#ffe57c', '#89ffd9', '#68caff', '#faf6ff']
+        : s.chain >= 5
+          ? ['#6255ff', '#31dcff', '#7effd0', '#ffffff']
+          : s.chain >= 3
+            ? ['#ff55ab', '#ffa563', '#fff594']
+            : ['#bd59ff', '#fc7bc8', '#ffe983']
     for (let i = 0; i < trail.length; i++) {
       const p = trail[i],
         v = i / trail.length
-      circle(
-        p.x,
-        p.y,
-        11 * v,
-        flash
-          ? '#6fffc7'
-          : v < 0.45
-            ? '#bd59ff'
-            : v < 0.8
-              ? '#fc7bc8'
-              : '#ffe983',
-      )
+      const color =
+        burst?.gold && flash ? '#ffda56' : colors[Math.floor(v * colors.length)]
+      circle(p.x, p.y, 11 * v, color)
     }
+    if (burst && flash) {
+      const progress = 1 - flash / 0.36
+      c.save()
+      c.globalAlpha = 1 - progress
+      for (let i = 0; i < 22; i++) {
+        const angle = (i * TAU) / 22
+        const radius = 14 + Math.sqrt(progress) * (42 + ((i * 19) % 48))
+        circle(
+          burst.x + radius * Math.cos(angle),
+          burst.y + radius * Math.sin(angle),
+          2 + (i % 3),
+          burst.gold ? (i % 2 ? '#fff' : '#ffda56') : colors[i % colors.length],
+        )
+      }
+      c.restore()
+    }
+  }
   glow(s.x, s.y, 42, '#ffed7a99')
   circle(s.x, s.y, 12, '#fff6ad', '#fff', 2)
   circle(s.x - 3, s.y - 1, 1.8, '#431a6b')
@@ -370,7 +420,7 @@ function draw() {
         ? 'Keep holding as you approach'
         : ''
   const waiting = s.phase === 'waiting'
-  const fork = s.orbit?.a.gold
+  const fork = s.orbit?.a.gold || (!s.orbit && s.held && target?.gold)
   const html = waiting
     ? '<strong>Hold to resume</strong>'
     : fork
@@ -381,7 +431,13 @@ function draw() {
   hint.hidden = (!waiting && !fork && s.alt > 680) || s.phase === 'over'
   $('#notice').hidden = waiting || fork || s.time > until
   $('#score b').textContent = meters() + ' m'
-  $('#score span').textContent = 'Best ' + best + ' m'
+  const record = goal
+    ? meters() > goal
+      ? 'Beat ' + goal + ' m ✓'
+      : 'Challenge · Beat ' + goal + ' m'
+    : 'Best ' + best + ' m'
+  $('#score span').textContent =
+    record + (s.chain >= 2 ? ' · Streak ×' + s.chain : '')
 }
 function frame(now) {
   acc += Math.min(0.05, (now - stamp) / 1000)
@@ -390,8 +446,10 @@ function frame(now) {
     if (!paused && s.phase === 'play') {
       sim.tick()
       flash = Math.max(0, flash - step)
-      trail.push({ x: s.x, y: s.y })
-      if (trail.length > 28) trail.shift()
+      if (!reduced) {
+        trail.push({ x: s.x, y: s.y })
+        while (trail.length > 28 + Math.min(s.chain, 10) * 2) trail.shift()
+      }
       if (meters() > best) best = meters()
     }
     acc -= step

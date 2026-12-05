@@ -181,3 +181,17 @@ footer {
 #hint em {
   color: #ffda56;
 }
+#copy {
+  color: #c7baff;
+  font-size: 15px;
+  min-height: 44px;
+  margin-top: 8px;
+}
+#link {
+  width: 88%;
+  border-radius: 8px;
+  font-size: 16px;
+  padding: 8px;
+  user-select: text;
+  -webkit-user-select: text;
+}
