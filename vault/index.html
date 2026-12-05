@@ -12,7 +12,7 @@
       <nav><a href="../">← Arcade</a><button id="help">Rules</button></nav>
       <header>
         <h1>VAULT <i>ZERO</i></h1>
-        <p>Five vaults. How much can you get away with?</p>
+        <p>Keep as much cash as you can across five vaults.</p>
       </header>
       <section class="ledger">
         <div>Vault<b id="room"></b></div>
@@ -22,19 +22,20 @@
       <section class="felt">
         <div class="label" id="bagLabel">In the bag</div>
         <strong id="cash"></strong>
-        <div id="dice"><button></button><button></button></div>
         <p id="status" role="status"></p>
-        <div id="locks" aria-label="Alarm faces"></div>
-        <p id="hint">
-          Red faces trip the alarm. Roll two reds and lose the bag.
-        </p>
+        <div id="dice"><button></button><button></button></div>
+        <div id="odds" hidden>
+          <strong id="risk"></strong>
+          <div class="meter"><div></div></div>
+          <p id="upside"></p>
+        </div>
+        <div id="danger" class="label"></div>
+        <div id="locks"></div>
+        <p id="hint"></p>
       </section>
       <section id="actions">
         <button id="roll"></button><button id="bank"></button>
       </section>
-      <p class="note">
-        Pair faces that sum to 7 for a bonus. Clear all six to double your bag.
-      </p>
     </main>
     <dialog>
       <h2>The heist</h2>

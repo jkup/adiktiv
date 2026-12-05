@@ -1,11 +1,14 @@
 const $ = (q) => document.querySelector(q)
 const { money } = Vault
 let s = Vault.fresh(),
-  best = 0
+  best = 0,
+  learned = false
 try {
   best = Number(localStorage.getItem('vault.best')) || 0
+  learned = !!localStorage.getItem('vault.learned')
 } catch {}
 const dice = [...document.querySelectorAll('#dice button')]
+const faces = [1, 2, 3, 4, 5, 6]
 const pips = [
   [],
   [5],
@@ -15,6 +18,42 @@ const pips = [
   [1, 3, 5, 7, 9],
   [1, 3, 4, 6, 7, 9],
 ]
+function die(n) {
+  const dots = pips[n].map((j) => {
+    const row = 1 + Math.floor((j - 1) / 3)
+    const col = 1 + ((j - 1) % 3)
+    return '<b style="grid-area:' + row + '/' + col + '"></b>'
+  })
+  return '<span class="die">' + dots.join('') + '</span>'
+}
+function showDice(toss) {
+  dice.forEach((b, i) => {
+    const n = s.dice[i]
+    const gain = Vault.prize(s, n)
+    const bonuses = []
+    if (s.used.includes(7 - n)) bonuses.push('Pair of 7')
+    if (s.dice[0] === s.dice[1]) bonuses.push('Doubles')
+    const label = gain ? 'Take ' + money(gain) : '× Locked'
+    const bonus = gain ? bonuses.join(' · ') : ''
+    b.disabled = !gain
+    b.className = (!gain ? 'red ' : '') + (toss ? 'toss' : '')
+    b.setAttribute('aria-label', 'Die ' + n + ', ' + label + ' ' + bonus)
+    b.innerHTML = die(n) + '<span class="take">' + label +
+      '</span><small>' + bonus + '</small>'
+  })
+}
+function showRisk() {
+  const risk = Vault.risk(s)
+  const count = s.used.length
+  const next = faces.filter((n) => !s.used.includes(n))
+  const rewards = next.map((n) => Vault.payout(s, n))
+  $('#risk').textContent = risk + '% chance of losing ' + money(s.cash)
+  $('.meter div').style.width = risk + '%'
+  $('#upside').textContent = count === 5
+    ? 'Find the last number to double your bag and escape!'
+    : 'Safe roll adds ' + money(Math.min(...rewards)) + ' to ' +
+      money(2 * Math.max(...rewards)) + '.'
+}
 function draw(toss = false) {
   if (s.bank > best) {
     best = s.bank
@@ -22,99 +61,68 @@ function draw(toss = false) {
       localStorage.setItem('vault.best', String(best))
     } catch {}
   }
-  const picking = s.phase === 'pick',
-    done = s.phase === 'done',
-    closed = done || s.phase === 'between'
+  const picking = s.phase === 'pick'
+  const ready = s.phase === 'ready'
+  const done = s.phase === 'done'
+  const closed = done || s.phase === 'between'
+  const busted = s.busted
   $('#room').textContent = s.room + ' / 5'
   $('#banked').textContent = money(s.bank)
   $('#best').textContent = money(best)
-  $('#bagLabel').textContent = done
-    ? 'Final haul'
-    : closed
-      ? 'Banked so far'
-      : 'In the bag'
+  $('#bagLabel').textContent = done ? 'Final haul' : closed
+    ? 'Banked so far' : 'In your bag'
   $('#cash').textContent = money(closed ? s.bank : s.cash)
   $('#status').textContent = s.message
-  $('#locks').innerHTML = [1, 2, 3, 4, 5, 6]
-    .map(
-      (n) =>
-        '<span class="' +
-        (s.used.includes(n) ? 'red' : '') +
-        '">' +
-        n +
-        (s.used.includes(n) ? '×' : '') +
-        '</span>',
-    )
-    .join('')
+  $('#status').classList.toggle('loss', busted)
+  $('#dice').hidden = !(picking || busted)
+  if (picking || busted) showDice(toss)
+  $('#odds').hidden = !ready
+  if (ready) showRisk()
+  $('#danger').hidden = $('#locks').hidden = closed
+  $('#danger').textContent = s.used.length ? 'Red numbers this vault' : 'No red numbers yet'
+  $('#locks').innerHTML = faces.map((n) =>
+    s.used.includes(n) ? '<span class="red">' + n + '×</span>' : '<span>' + n + '</span>',
+  ).join('')
   $('#hint').textContent = closed
-    ? done
-      ? 'Five vaults complete. Can you beat your haul?'
-      : 'The next vault starts with no alarms.'
-    : 'Roll two reds and lose the bag. Bank to keep it.'
-  dice.forEach((b, i) => {
-    const n = s.dice[i],
-      red = s.used.includes(n),
-      gain = Vault.prize(s, n)
-    b.disabled = !picking || red
-    b.className = (red ? 'red ' : '') + (toss ? 'toss' : '')
-    const label = red ? 'Alarm' : picking ? '+' + money(gain) : 'Safe'
-    const bonus =
-      picking && !red
-        ? [
-            s.used.includes(7 - n) ? 'Pair +$500' : '',
-            s.dice[0] === s.dice[1] ? 'Double!' : '',
-          ]
-            .filter(Boolean)
-            .join(' · ')
-        : ''
-    b.setAttribute('aria-label', 'Die ' + n + ', ' + label + ' ' + bonus)
-    b.innerHTML =
-      '<span class="die">' +
-      pips[n]
-        .map(
-          (j) =>
-            '<b style="grid-area:' +
-            (1 + Math.floor((j - 1) / 3)) +
-            '/' +
-            (1 + ((j - 1) % 3)) +
-            '"></b>',
-        )
-        .join('') +
-      '</span>' +
-      label +
-      '<small>' +
-      bonus +
-      '</small>'
-  })
+    ? done ? 'Five vaults complete. Can you beat your haul?' : 'Fresh dice next vault. Your bank stays safe.'
+    : !s.used.length ? 'The number you take turns red. Roll two reds later and you lose your bag.'
+    : s.used.length === 1 ? 'Only two ' + s.used[0] + 's can empty your bag. Your bank is safe.'
+    : 'Any two red dice lose the bag. Your bank is safe.'
+  $('#actions').hidden = picking
   $('#roll').disabled = picking
-  $('#roll').innerHTML = done
-    ? 'Play again'
-    : closed
-      ? 'Next vault →'
-      : picking
-        ? 'Pick a die<small>×' + (s.used.length + 1) + ' payout</small>'
-        : 'Roll again<small>' +
-          Vault.risk(s) +
-          '% alarm risk · ×' +
-          (s.used.length + 1) +
-          ' payout</small>'
-  $('#bank').hidden = closed
-  $('#bank').disabled = picking || !s.cash
-  $('#bank').textContent = 'Bank ' + money(s.cash)
+  $('#roll').innerHTML = done ? 'Play again' : closed ? 'Next vault →'
+    : 'Roll again<small>×' + (s.used.length + 1) + ' payout</small>'
+  $('#bank').hidden = $('#bank').disabled = !ready
+  $('#bank').innerHTML = 'Keep ' + money(s.cash) + '<small>Bank and leave</small>'
 }
-dice.forEach(
-  (b, i) =>
-    (b.onclick = () => {
-      if (Vault.pick(s, s.dice[i])) draw()
-    }),
-)
+function pulse(el) {
+  if (el.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+    el.animate([{ transform: 'scale(1.14)', filter: 'brightness(1.8)' },
+      { transform: 'scale(1)', filter: 'brightness(1)' }], { duration: 350 })
+}
+dice.forEach((b, i) => {
+  b.onclick = () => {
+    if (!learned) {
+      learned = true
+      try { localStorage.setItem('vault.learned', '1') } catch {}
+    }
+    const n = s.dice[i]
+    if (!Vault.pick(s, n)) return
+    draw()
+    pulse($('#cash'))
+    pulse($('#locks').children[n - 1])
+  }
+})
 $('#roll').onclick = () => {
   if (s.phase === 'done') s = Vault.fresh()
   if (s.phase === 'between') Vault.next(s)
   if (Vault.roll(s)) draw(true)
 }
 $('#bank').onclick = () => {
-  if (Vault.bank(s)) draw()
+  if (Vault.bank(s)) {
+    draw()
+    pulse($('#banked'))
+  }
 }
 $('#help').onclick = () => $('dialog').showModal()
 document.addEventListener('keydown', (e) => {
@@ -126,5 +134,7 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'KeyB') $('#bank').click()
   if (e.key === '1' || e.key === '2') dice[+e.key - 1].click()
 })
-Vault.roll(s)
+// A first-time player always sees a real choice, never identical dice.
+const opening = [0.25, 0.75]
+Vault.roll(s, learned ? Math.random : () => opening.shift())
 draw(true)

@@ -59,7 +59,6 @@ p {
   line-height: 1.42;
 }
 header p,
-.note,
 #hint {
   color: #b7dfc8;
   font-weight: 550;
@@ -126,14 +125,15 @@ button:enabled:hover {
 #dice {
   justify-content: center;
   margin: 16px 0 0;
-  gap: clamp(16px, 6vw, 36px);
+  gap: 12px;
 }
 #dice button {
   padding: 0;
   background: none;
   box-shadow: none;
   color: #ecfff2;
-  min-width: 36%;
+  flex: 1;
+  min-width: 0;
   font-size: 19px;
 }
 #dice small {
@@ -149,7 +149,7 @@ button:enabled:hover {
   aspect-ratio: 1;
   display: grid;
   grid-template: repeat(3, 1fr) / repeat(3, 1fr);
-  padding: 11%;
+  padding: 12px;
   border-radius: 20%;
   background: linear-gradient(135deg, #fff, #ffe8ad);
   box-shadow:
@@ -203,9 +203,8 @@ button:enabled:hover {
 #locks .red {
   box-shadow: none;
 }
-#hint,
-.note {
-  font-size: 12px;
+#hint {
+  font-size: 14px;
 }
 #actions {
   margin: 16px 0 12px;
@@ -295,8 +294,7 @@ dialog::backdrop {
   }
 }
 @media (max-height: 610px) {
-  header p,
-  .note {
+  header p {
     display: none;
   }
   .die {
@@ -310,5 +308,69 @@ dialog::backdrop {
   }
   h1 {
     font-size: 27px;
+  }
+}
+[hidden] {
+  display: none !important;
+}
+.take {
+  display: block;
+  border-radius: 12px;
+  background: var(--mint);
+  color: #062b1f;
+  padding: 12px 2px;
+  box-shadow: 0 4px #168a56;
+  font-size: clamp(14px, 4.4vw, 19px);
+}
+.red .take {
+  background: #4a2023;
+  box-shadow: 0 4px #341519;
+  color: #ffcbc3;
+}
+#dice small {
+  margin-top: 8px;
+}
+#status {
+  font-size: 16px;
+}
+#status.loss {
+  color: #ffd6cf;
+  background: #711d26;
+  border-radius: 9px;
+  padding: 8px;
+}
+#danger {
+  margin-top: 9px;
+}
+#odds {
+  margin: 16px auto;
+  padding: 18px 10px;
+  max-width: 340px;
+  border-radius: 14px;
+  background: #002e25;
+}
+.meter {
+  margin: 10px auto;
+  height: 11px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--mint);
+}
+.meter div {
+  height: 100%;
+  background: #ff6861;
+  border-right: 2px solid #002e25;
+}
+#upside {
+  color: var(--mint);
+  margin: 0;
+}
+@media (max-height: 700px) {
+  #status, #hint {
+    font-size: 13px;
+  }
+  #odds {
+    margin: 9px auto;
+    padding: 12px 8px;
   }
 }
