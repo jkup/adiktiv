@@ -86,6 +86,12 @@ const Flight = (() => {
         target,
       }
     }
+    // An interrupted touch is not a launch. Freeze until the next deliberate hold.
+    function suspend() {
+      if (s.phase !== 'play') return
+      s.held = false
+      s.phase = 'waiting'
+    }
     function hold() {
       if (s.phase === 'over') return
       s.phase = 'play'
@@ -138,7 +144,7 @@ const Flight = (() => {
         emit('over')
       }
     }
-    return { s, hold, release, tick, nearby, launch }
+    return { s, hold, release, suspend, tick, nearby, launch }
   }
   return { create, W, H, step }
 })()

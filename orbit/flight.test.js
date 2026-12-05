@@ -23,3 +23,23 @@ assert(run.s.chain > 50)
 console.log(
   'Slipstream opening, catch, tide and 60-second perfect route passed',
 )
+
+const interrupted = create()
+interrupted.hold()
+interrupted.tick()
+interrupted.suspend()
+const frozen = JSON.stringify(interrupted.s)
+interrupted.release()
+for (let i = 0; i < 120; i++) interrupted.tick()
+assert.equal(JSON.stringify(interrupted.s), frozen)
+interrupted.hold()
+assert(interrupted.s.orbit)
+interrupted.release()
+assert.equal(interrupted.s.orbit, null)
+interrupted.suspend()
+const y = interrupted.s.y
+interrupted.tick()
+assert.equal(interrupted.s.y, y)
+interrupted.hold()
+interrupted.tick()
+assert(interrupted.s.y < y)

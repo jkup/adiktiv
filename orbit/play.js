@@ -83,6 +83,7 @@ function reset() {
 }
 function panel(pause) {
   paused = pause
+  if (pause) sim.suspend()
   pointer = null
   keys = false
   $('#pause').hidden = true
@@ -99,7 +100,6 @@ function again() {
     paused = false
     $('#panel').hidden = true
     $('#pause').hidden = false
-    if (s.held) sim.release()
   }
   canvas.focus({ preventScroll: true })
 }
@@ -120,6 +120,7 @@ $('#sound').onclick = () => {
 }
 canvas.onpointerdown = (e) => {
   if (pointer !== null || e.button !== 0 || paused) return
+  e.preventDefault()
   initAudio()
   pointer = e.pointerId
   canvas.setPointerCapture(pointer)
@@ -128,15 +129,16 @@ canvas.onpointerdown = (e) => {
 canvas.onpointerup = (e) => {
   if (pointer === e.pointerId) {
     pointer = null
-    sim.release()
+    if (!keys) sim.release()
   }
 }
-canvas.onlostpointercapture = (e) => {
-  if (pointer === e.pointerId) {
-    pointer = null
-    sim.release()
-  }
+canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
+  if (pointer === e.pointerId) panel(true)
 }
+canvas.oncontextmenu = (e) => e.preventDefault()
+window.addEventListener('blur', () => {
+  if (s.phase === 'play') panel(true)
+})
 document.addEventListener('keydown', (e) => {
   if (e.code === 'KeyP' || e.code === 'Escape') {
     if (s.phase !== 'over') {
@@ -156,7 +158,7 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('keyup', (e) => {
   if (keys && e.code === 'Space') {
     keys = false
-    sim.release()
+    if (pointer === null) sim.release()
   }
 })
 document.addEventListener('visibilitychange', () => {
@@ -330,11 +332,12 @@ function draw() {
       : !s.orbit && s.held
         ? 'Keep holding as you approach'
         : ''
-  const html = '<strong>' + text + '</strong><br>' + sub
+  const waiting = s.phase === 'waiting'
+  const html = waiting ? '<strong>Hold to resume</strong>' : '<strong>' + text + '</strong><br>' + sub
   if (hint.innerHTML !== html) hint.innerHTML = html
   hint.style.top = s.phase === 'ready' ? '45%' : '15%'
-  hint.hidden = s.alt > 680 || s.phase === 'over'
-  $('#notice').hidden = s.time > until
+  hint.hidden = (!waiting && s.alt > 680) || s.phase === 'over'
+  $('#notice').hidden = waiting || s.time > until
   $('#score b').textContent = meters() + ' m'
   $('#score span').textContent = 'Best ' + best + ' m'
 }
