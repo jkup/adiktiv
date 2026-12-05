@@ -7,6 +7,11 @@ const $ = (q) => document.querySelector(q),
   paper = '#fffdf0',
   pink = '#ff5567'
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+const params = new URLSearchParams(location.search)
+const target = Number(params.get('beat'))
+const challenge =
+  Number.isSafeInteger(target) && target > 0 && target <= 99999999
+let seed
 let best = 0,
   sound = true,
   audio,
@@ -119,6 +124,15 @@ function panel() {
   $('#chain').textContent = s.tricks
     ? 'Best chain ' + s.bestStreak + ' · Wall shots ' + s.banks
     : 'Chain hoops for up to 3× points.'
+  $('#share').hidden = !over || game.score() === 0
+  $('#share').textContent = 'Challenge a friend'
+  $('#link').hidden = true
+  if (over && challenge) {
+    $('h2').textContent =
+      game.score() > target
+        ? 'You beat ' + target + '!'
+        : target + 1 - game.score() + ' more to win!'
+  }
   $('#again').textContent = over ? 'Bounce again' : 'Resume'
   $('#pause').textContent = paused ? '▶' : 'Ⅱ'
   $('#pause').setAttribute('aria-label', paused ? 'Resume' : 'Pause')
@@ -130,7 +144,15 @@ function panel() {
 }
 function reset() {
   if (game) record()
-  game = Ink.create(Math.random, eventFX)
+  // A challenge reproduces the star layout independently of cosmetic effects.
+  seed = challenge
+    ? Number(params.get('seed')) >>> 0
+    : (Math.random() * 4294967296) >>> 0
+  let state = seed
+  game = Ink.create(() => {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0
+    return state / 4294967296
+  }, eventFX)
   s = game.s
   paused = false
   pointer = cursor = null
@@ -146,6 +168,31 @@ function pause() {
     paused = !paused
     panel()
     if (!paused) canvas.focus({ preventScroll: true })
+  }
+}
+$('#share').onclick = async () => {
+  const link = new URL(location.href)
+  link.search = new URLSearchParams({ beat: game.score(), seed })
+  link.hash = ''
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        text: 'Can you beat my ' + game.score() + ' in Ink Bounce?',
+        url: link.href,
+      })
+      return
+    } catch (error) {
+      if (error.name === 'AbortError') return
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(link.href)
+    $('#share').textContent = 'Challenge link copied!'
+  } catch {
+    const input = $('#link')
+    input.hidden = false
+    input.value = link.href
+    input.select()
   }
 }
 $('#pause').onclick = pause
@@ -449,7 +496,16 @@ function draw() {
     else oval(p.x, p.y - s.cam, 4, 4, p.color)
   }
   label(game.score(), 17, 41, 32, paper, 'left')
-  label(Math.floor((245 - s.top) / 10) + ' m', 384, 39, 20, paper, 'right')
+  const distance = Math.floor((245 - s.top) / 10) + ' m'
+  const goal = game.score() > target ? 'Beaten!' : 'Beat ' + target
+  label(
+    challenge ? goal : distance,
+    384,
+    39,
+    challenge ? 16 : 20,
+    paper,
+    'right',
+  )
   charge()
   if (until > s.time && !(s.hoop && s.vy >= 0)) label(banner, 200, 94, 29, sun)
 }

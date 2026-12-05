@@ -119,9 +119,32 @@
         text-transform: uppercase;
         font-style: italic;
       }
+      #share,
+      #link {
+        display: block;
+        margin: 12px auto 0;
+        max-width: 100%;
+      }
+      #share[hidden],
+      #link[hidden] {
+        display: none;
+      }
       #again {
         background: #ffda39;
         font-size: 19px;
+      }
+      @media (max-height: 360px) {
+        #panel {
+          overflow: auto;
+          place-content: safe center;
+        }
+        article {
+          padding: 8px;
+          transform: none;
+        }
+        article p {
+          margin: 4px;
+        }
       }
       @media (max-height: 475px) and (orientation: landscape) {
         main {
@@ -171,6 +194,13 @@
             <p id="tricks"></p>
             <p id="chain"></p>
             <button id="again"></button>
+            <button id="share" hidden>Challenge a friend</button>
+            <input
+              id="link"
+              hidden
+              readonly
+              aria-label="Copy this challenge link"
+            />
           </article>
         </div>
       </section>
