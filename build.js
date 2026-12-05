@@ -6,7 +6,16 @@ const catalog = fs.readFileSync('index.html', 'utf8')
 const games = new Set(
   [...catalog.matchAll(/href="([a-z0-9-]+)\//g)].map((match) => match[1]),
 )
-const files = ['index.html', 'classic.html', 'arcade.css', 'arcade.js', 'mark.svg']
+const files = [
+  'index.html',
+  'classic.html',
+  'arcade.css',
+  'arcade.js',
+  'mark.svg',
+]
+for (const name of fs.readdirSync('social')) {
+  if (name.endsWith('.png')) files.push(path.join('social', name))
+}
 for (const game of games) {
   for (const name of fs.readdirSync(game)) {
     if (/\.(html|js|css|svg)$/.test(name) && !name.endsWith('.test.js'))

@@ -21,3 +21,9 @@ With Node 22 and Wrangler installed, run `wrangler deploy` to test and publish t
 ## Test
 
 Run `node check.js` from the root to check the catalog, local assets, return links and all game simulations. Use Node 22 or newer. See the [Gulp notes](gulp/README.md) for the original mechanics.
+
+## Social previews
+
+The arcade and each game have their own 1200 × 630 poster. Challenge links use the corresponding game's artwork. Open Graph and X metadata are in the initial HTML so crawlers can read them without running game code.
+
+To redraw the posters, start the local server above and open [the poster studio](http://127.0.0.1:8187/tools/cards.html). Click a poster to download it and replace the matching PNG in `social/`. Check the typography before committing because it uses system fonts. The studio stays out of the deployment. Run `node check.js` to validate the metadata, dimensions and file sizes.
