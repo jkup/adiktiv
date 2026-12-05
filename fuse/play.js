@@ -17,6 +17,10 @@ function save(key, value) {
 // The new puzzles have different solutions. Keep old battery saves intact.
 let level = read('lights.level', 1)
 let unlocked = Math.max(level, read('lights.unlocked', 1))
+// Keep every previously unlocked circuit identical, including the one
+// the player was working on. Newly unlocked boards use the richer layouts.
+const legacyThrough = read('lights.legacyThrough', unlocked)
+save('lights.legacyThrough', legacyThrough)
 const stars = new Set(read('lights.stars', []))
 let sound = read('sound', true),
   audio
@@ -200,7 +204,7 @@ function missedStart(dark) {
 function restart() {
   cancelAnimationFrame(frame)
   playing = replaying = assisted = false
-  puzzle = Circuit.level(level)
+  puzzle = Circuit.level(level, level <= legacyThrough)
   moves = []
   lit = new Set()
   guide = puzzle.guide

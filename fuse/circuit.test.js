@@ -83,6 +83,15 @@ function verifyWires(p) {
   }
   assert.equal(new Set(p.edges.flat()).size, p.nodes.length)
 }
+// A returning player can still replay the exact original circuit.
+assert.equal(
+  C.level(11, true)
+    .edges.map((e) => e.join('>'))
+    .join(' '),
+  '14>13 9>8 8>7 9>4 7>12 4>3 12>11 11>10 10>5 11>16 13>8 3>8 12>13',
+)
+let hiddenStarts = 0,
+  downstreamLoops = 0
 const seen = new Set(),
   budgets = new Set()
 for (let n = 1; n <= 120; n++) {
@@ -91,7 +100,29 @@ for (let n = 1; n <= 120; n++) {
   verifyWires(p)
   assert.equal(minimum(p), p.taps)
   if (p.guide !== -1) assert(C.solve(p).includes(p.guide))
-  if (n > 10) budgets.add(p.taps)
+  if (n > 10) {
+    budgets.add(p.taps)
+    // A puzzle needs a loop start if the obvious bulbs alone cannot win.
+    if (
+      p.nodes.filter((i) => !p.edges.some(([, b]) => b === i)).length < p.taps
+    )
+      hiddenStarts++
+    const reach = new Map(
+      p.nodes.map((i) => [
+        i,
+        new Set(C.fire(p, [], i).flatMap((w) => w.burst)),
+      ]),
+    )
+    if (
+      p.nodes.some(
+        (i) =>
+          p.nodes.some(
+            (j) => j !== i && reach.get(i).has(j) && reach.get(j).has(i),
+          ) && C.solve(p, reach.get(i)).length === p.taps,
+      )
+    )
+      downstreamLoops++
+  }
   seen.add(JSON.stringify(p.edges.map((e) => e.join('>')).sort()))
   const lit = []
   for (let taps = p.taps; taps > 0; taps--) {
@@ -105,6 +136,8 @@ for (let n = 1; n <= 120; n++) {
   assert.deepEqual(new Set(lit), new Set(p.nodes))
   assert.deepEqual(C.solve(p, lit), [])
 }
+assert(hiddenStarts >= 100, 'Most boards require finding a starting loop')
+assert(downstreamLoops >= 50, 'Trace which loops can power other loops')
 assert.equal(seen.size, 120)
 assert.deepEqual(budgets, new Set([1, 2, 3]))
 console.log(

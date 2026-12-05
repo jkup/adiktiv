@@ -138,7 +138,23 @@ const Circuit = (() => {
     if (i % 5 < 4) grid.push([i, i + 1])
     if (i < 20) grid.push([i, i + 5])
   }
-  function level(n) {
+  // Rings can be square or oblong. Keep an open center on the largest
+  // ones so an inner branch can feed or drain the loop.
+  const rings = []
+  for (let i = 0; i < 25; i++) {
+    for (const w of [1, 2]) {
+      for (const h of [1, 2]) {
+        if ((i % 5) + w > 4 || Math.floor(i / 5) + h > 4) continue
+        const ring = []
+        for (let x = 0; x < w; x++) ring.push(i + x)
+        for (let y = 0; y < h; y++) ring.push(i + w + 5 * y)
+        for (let x = w; x > 0; x--) ring.push(i + x + 5 * h)
+        for (let y = h; y > 0; y--) ring.push(i + 5 * y)
+        rings.push(ring)
+      }
+    }
+  }
+  function level(n, legacy = false) {
     if (n <= lessons.length) return lesson(n)
     let seed = Math.imul(n, 2654435761)
     const random = () =>
@@ -162,10 +178,33 @@ const Circuit = (() => {
       )
       const reached = new Set()
       const edges = []
+      // Begin some chains on directed rings. A second loop farther along
+      // the same chain looks promising but cannot light the starting ring.
+      let trees = budget
+      if (!legacy) {
+        const possible = rings.filter((ring) =>
+          ring.every((i) => nodes.includes(i)),
+        )
+        const wanted = 1 + Math.floor(random() * budget)
+        while (budget - trees < wanted) {
+          const free = possible.filter((ring) =>
+            ring.every((i) => !reached.has(i)),
+          )
+          if (!free.length) break
+          const ring = [...pick(free)]
+          if (random() < 0.5) ring.reverse()
+          ring.forEach((i, k) => {
+            reached.add(i)
+            connect(i, ring[(k + 1) % ring.length])
+          })
+          trees--
+        }
+      }
+      const seeded = reached.size
       // Give every start its own first wire so no tap is wasted on an
       // isolated light. Backtrack if a chosen pair blocks the remaining ones.
       function seedTrees() {
-        if (reached.size === budget * 2) return true
+        if (reached.size === seeded + trees * 2) return true
         const choices = available.filter(
           ([a, b]) => !reached.has(a) && !reached.has(b),
         )
@@ -186,7 +225,7 @@ const Circuit = (() => {
         }
         return false
       }
-      if (!seedTrees()) throw new Error('Too few distinct starting wires')
+      if (!seedTrees()) return null
       function connect(a, b) {
         edges.push([a, b])
         const i = available.findIndex(
@@ -213,9 +252,8 @@ const Circuit = (() => {
       return puzzle(edges, 'Follow the arrows. Light every lamp.')
     }
 
-    // Prefer long, branching chains. Avoid tiny throwaway starts and boards
-    // where almost any tap wins. Mix in starts hidden inside one-way loops.
-    function quality(p) {
+    // Reproduce the original layouts for already unlocked boards and links.
+    function legacyQuality(p) {
       const starts = solve(p)
       const chains = starts.map((i) => fire(p, [], i))
       const shortest = Math.min(...chains.map((waves) => waves.length))
@@ -237,16 +275,61 @@ const Circuit = (() => {
         (7 * choices) / count
       )
     }
+    function loopQuality(p) {
+      const starts = solve(p)
+      const paths = p.nodes.map((i) => fire(p, [], i))
+      const reach = new Map(
+        paths.map((waves, k) => [p.nodes[k], waves.flatMap((w) => w.burst)]),
+      )
+      // Two bulbs on a loop can each reach the other. Prefer boards with
+      // both upstream and downstream loops so tracing the arrows matters.
+      const loop = (i) =>
+        reach.get(i).some((j) => i !== j && reach.get(j).includes(i))
+      const hidden = starts.filter(loop).length
+      const decoy = p.nodes.some(
+        (i) => loop(i) && !starts.some((j) => reach.get(i).includes(j)),
+      )
+      const shortest = Math.min(
+        ...starts.map((i) => paths[p.nodes.indexOf(i)].length),
+      )
+      const winning = p.nodes.filter((i) =>
+        starts.some((j) => reach.get(i).includes(j)),
+      ).length
+      // Independent starts should meet. A shared destination makes it
+      // worth tracing a branch back before committing to the first tap.
+      const overlap = starts.some((i) =>
+        starts.some(
+          (j) => i !== j && reach.get(i).some((v) => reach.get(j).includes(v)),
+        ),
+      )
+      const wanted = n % 3 === 0 ? budget : Math.max(1, budget - 1)
+      return (
+        -6 * Math.abs(hidden - wanted) +
+        5 * Number(decoy) +
+        4 * Number(overlap) +
+        Math.min(shortest, 5) -
+        (8 * winning) / count
+      )
+    }
     let best,
       score = -Infinity
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < (legacy ? 20 : 32); i++) {
       const p = candidate()
-      const q = quality(p)
+      if (!p) continue
+      const q = legacy ? legacyQuality(p) : loopQuality(p)
       if (q > score) {
         best = p
         score = q
       }
     }
+    if (!best) return level(n, true)
+    if (!legacy && n <= 14)
+      best.text = [
+        'Look for a loop that no outside arrow points into.',
+        'Trace the wire between the loops. Which way does it go?',
+        'Work backwards from a light that two paths share.',
+        'One spark is enough. Which loop feeds the rest?',
+      ][n - 11]
     return best
   }
   return { level, fire, solve }
