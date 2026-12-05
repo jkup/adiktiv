@@ -9,7 +9,10 @@ const env = {
     fetch(input, options) {
       const request = new Request(input, options)
       const { pathname } = new URL(request.url)
-      const html = readFileSync('.' + pathname + 'index.html', 'utf8')
+      const html = readFileSync(
+        '.' + pathname + (pathname.endsWith('/') ? 'index.html' : '.html'),
+        'utf8',
+      )
       if (request.headers.has('if-none-match'))
         return new Response(null, { status: 304 })
       return new Response(request.method === 'HEAD' ? null : html, {
@@ -24,6 +27,7 @@ const get = (path, options) =>
 for (const [path, expected] of [
   ['/echo/?daily=2026-12-05&beat=250&src=x', 'daily=2026-12-05&beat=250'],
   ['/echo/?seed=0&beat=0', 'seed=0&beat=0'],
+  ['/gulp/classic?beat=500', 'beat=500'],
   ['/orbit/?beat=234&beat=666', 'beat=234'],
   ['/bounce/?beat=99&seed=4294967295', 'beat=99&seed=4294967295'],
   ['/vault/?run=g12xyz&beat=5000', 'run=g12xyz&beat=5000'],

@@ -111,7 +111,39 @@ for (const [k, name] of names.entries()) {
   Art.draw(li.firstChild.getContext('2d'), k, 56, 56, 47)
   $('ol').append(li)
 }
+const requested = new URL(location.href).searchParams.get('beat')
+const target = /^[1-9]\d{0,8}$/.test(requested) ? Number(requested) : 0
+const shareScore = $('#shareScore')
+shareScore.onclick = async () => {
+  const url = new URL(location.pathname, location.href)
+  url.searchParams.set('beat', s.score)
+  const title = 'Gulp! Classic'
+  const text =
+    'I scored ' +
+    s.score.toLocaleString() +
+    ' in ' +
+    title +
+    '. Can you beat me?'
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, text, url: url.href })
+      return
+    } catch (error) {
+      if (error.name === 'AbortError') return
+    }
+  }
+  const message = text + ' ' + url.href
+  try {
+    await navigator.clipboard.writeText(message)
+    shareScore.textContent = 'Challenge copied!'
+  } catch {
+    window.prompt('Copy your challenge', message)
+  }
+}
 function ui() {
+  if (target)
+    $('#goal').textContent =
+      (s.score > target ? 'Beat ✓ ' : 'Beat ') + target.toLocaleString()
   $('#score').textContent = s.score.toLocaleString()
   $('#best').textContent = best.toLocaleString()
   $('#hint').hidden = played
@@ -177,6 +209,18 @@ function modal(mode) {
         ? 'Got it'
         : 'Resume'
   $('#primary').value = over ? 'new' : 'resume'
+  shareScore.hidden = help || confirm || !s.score
+  shareScore.textContent = 'Share score'
+  if (target && !help && !confirm) {
+    const result = document.createElement('p')
+    result.textContent =
+      (s.score > target
+        ? 'You beat '
+        : s.score === target
+          ? 'You tied '
+          : 'Score to beat · ') + target.toLocaleString()
+    $('#copy').append(result)
+  }
   $('#restart').hidden = over || help
   $('#restart').value = confirm ? 'new' : 'restart'
   dialog.returnValue = ''

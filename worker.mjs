@@ -37,6 +37,9 @@ function challenge(path, input) {
       else daily('run')
       if (output.has('run')) number('beat', 999999)
       break
+    case '/gulp/classic':
+      number('beat', 999999999, 1)
+      break
     case '/gulp/':
       if (!daily('daily')) {
         number('dive', 2147483646, 1)
