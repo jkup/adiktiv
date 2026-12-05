@@ -78,7 +78,7 @@ function ui() {
   $('#score').textContent = s.score
   $('#best').textContent = best
   const text = !active
-    ? 'Drag or use arrows · Collect cyan crystals'
+    ? 'Tap to move, drag or use arrows'
     : s.taken === 0
       ? 'Get one crystal before time runs out!'
       : s.shield
@@ -95,6 +95,38 @@ function modal(loss) {
   $('#result').textContent = loss ? s.over : 'Your echoes are frozen.'
   $('#again').textContent = loss ? 'Try again' : 'Resume'
   $('#pause').disabled = true
+  $('#replay').hidden = !s.collision
+  if (s.collision) prepareReplay(s.collision)
+  if (loss) $('#status').textContent = 'Tap Try again or press Space'
+  $('#again').focus({ preventScroll: true })
+}
+let replayStart = 0
+function prepareReplay({ player, ghost }) {
+  const points = player.concat(ghost)
+  const xs = points.map((p) => p.x)
+  const ys = points.map((p) => p.y)
+  const x = Math.min(...xs), y = Math.min(...ys)
+  const w = Math.max(...xs) - x, h = Math.max(...ys) - y
+  $('#replay svg').setAttribute('viewBox', [x - 34, y - 34, w + 68, h + 68].join(' '))
+  for (const [id, path] of [['#present', player], ['#past', ghost]]) {
+    $(id).setAttribute('d', 'M' + path.map((p) => p.x + ' ' + p.y).join('L'))
+  }
+  const last = player.length - 1
+  $('#impact').setAttribute('cx', (player[last].x + ghost[last].x) / 2)
+  $('#impact').setAttribute('cy', (player[last].y + ghost[last].y) / 2)
+  replayStart = performance.now()
+  drawReplay(replayStart)
+}
+function drawReplay(now) {
+  const { player, ghost } = s.collision
+  const last = player.length - 1
+  // Half speed with a beat at impact. Retry is always available.
+  const progress = reduced ? 1 : Math.min(1, Math.max(0, now - replayStart) % 2900 / 2000)
+  const i = Math.floor(last * progress)
+  for (const [id, p] of [['#runner', player[i]], ['#hunter', ghost[i]]]) {
+    $(id).setAttribute('transform', 'translate(' + p.x + ' ' + p.y + ')')
+  }
+  $('#impact').style.visibility = i === last ? 'visible' : 'hidden'
 }
 function pause() {
   if (active && !paused && !s.over) {
@@ -372,6 +404,7 @@ let last = 0,
 function frame(now) {
   const dt = Math.min(0.08, (now - last) / 1000)
   last = now
+  if (s.collision && !reduced) drawReplay(now)
   if (!paused && !s.over) {
     clock += dt
     if (active) {

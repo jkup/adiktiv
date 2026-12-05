@@ -28,6 +28,7 @@ const EchoRoom = (() => {
       taken: 0,
       target: { x: 210, y: 145 },
       over: '',
+      collision: null,
       shield: false,
       immune: 0,
     }
@@ -94,7 +95,17 @@ const EchoRoom = (() => {
         const d = distance(p, g.path[s.frame])
         if (s.frame <= 48 || s.immune) continue
         if (d < 24) {
-          if (!s.shield) return end('You crossed your echo.')
+          if (!s.shield) {
+            // Capture only this encounter. Never connect the discontinuity
+            // between the last frame of a loop and the first of the next.
+            const from = Math.max(0, s.frame - hz)
+            s.collision = {
+              loop: s.ghosts.indexOf(g) + 1,
+              player: s.path.slice(from),
+              ghost: g.path.slice(from, s.frame + 1),
+            }
+            return end('Caught by your echo from loop ' + s.collision.loop + '.')
+          }
           s.shield = false
           s.immune = hz
           emit('hit', p)

@@ -31,7 +31,7 @@
         </div>
         <div class="arena">
           <canvas
-            aria-label="Drag or use the arrow keys to collect cyan crystals and dodge pink echoes."
+            aria-label="Tap a destination, drag or use the arrow keys to collect cyan crystals and dodge pink echoes."
             tabindex="0"
           ></canvas>
           <div class="meter"><i></i></div>
@@ -40,6 +40,22 @@
               <small id="eyebrow"></small>
               <h2></h2>
               <p id="result"></p>
+              <figure id="replay" hidden>
+                <svg role="img" aria-label="Your final path in yellow meets the pink echo">
+                  <path id="past" stroke="#ff367a" stroke-dasharray="5 6" />
+                  <path id="present" stroke="#ffdb42" />
+                  <g id="hunter">
+                    <path fill="#ff367a" stroke="#ff97b7" stroke-width="2" d="M-15 14V0a15 15 0 0 1 30 0v14l-7-5-5 6-6-6-6 6z"/>
+                    <path fill="#130920" d="M-11 -6L-2 -2L-3 2H-9ZM11 -6L2 -2L3 2H9Z"/>
+                  </g>
+                  <g id="runner">
+                    <path fill="#ffdb42" stroke="#fff5ac" stroke-width="2" d="M0 -17L17 0 0 17 -17 0Z"/>
+                    <path stroke="#130920" stroke-width="4" d="M-5 -4v8M5 -4v8"/>
+                  </g>
+                  <circle id="impact" fill="none" stroke="white" stroke-width="2" r="30"/>
+                </svg>
+                <figcaption>Last moves · <b>You</b> / <strong>Echo</strong></figcaption>
+              </figure>
               <button id="again"></button>
             </div>
           </div>

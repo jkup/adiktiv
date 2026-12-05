@@ -275,3 +275,37 @@ h2 {
     margin-top: 4px;
   }
 }
+#panel > div {
+  width: 96%;
+  max-height: 100%;
+  overflow: auto;
+  padding: 6px 0 12px;
+}
+#replay {
+  margin: 10px auto 0;
+  width: 90%;
+}
+#replay svg {
+  width: 100%;
+  height: clamp(72px, 20svh, 185px);
+  background: #100b21;
+  border: 1px solid #673355;
+  border-radius: 12px;
+}
+#past, #present {
+  stroke-width: 4;
+  stroke-linecap: round;
+  fill: none;
+  opacity: .75;
+}
+figcaption {
+  font-size: 13px;
+}
+figcaption b { color: #ffdb42 }
+figcaption strong { color: #ff75a3 }
+@media (max-height: 510px) {
+  #replay svg { height: 52px }
+  #panel h2 { font-size: 20px; margin: 0 }
+  #panel #again { margin-top: 5px; padding: 6px 14px }
+  #replay { margin-top: 3px }
+}

@@ -26,6 +26,12 @@ const follow = (g) => g.tick(g.s.target.x - g.s.p.x, g.s.target.y - g.s.p.y)
   assert.equal(g.s.over, '')
   run(g, 60)
   assert.match(g.s.over, /echo/)
+  const { loop, player, ghost } = g.s.collision
+  assert.equal(loop, 1)
+  assert.equal(player.length, ghost.length)
+  assert(player.length <= Room.hz + 1)
+  assert.deepEqual(player[player.length - 1], g.s.p)
+  assert.deepEqual(ghost[ghost.length - 1], g.s.ghosts[0].path[g.s.frame])
 }
 {
   const g = Room.create()
