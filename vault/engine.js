@@ -13,14 +13,11 @@ const Vault = (() => {
   const risk = (s) => Math.round(100 * (s.used.length / 6) ** 2)
   function payout(s, face, doubles = false) {
     const pair = s.used.includes(7 - face) ? 500 : 0
-    return (
-      (face * 100 + pair) *
-      (s.used.length + 1) *
-      (doubles ? 2 : 1)
-    )
+    return (face * 100 + pair) * (s.used.length + 1) * (doubles ? 2 : 1)
   }
   function prize(s, face) {
-    if (s.phase !== 'pick' || !s.dice.includes(face) || s.used.includes(face)) return 0
+    if (s.phase !== 'pick' || !s.dice.includes(face) || s.used.includes(face))
+      return 0
     return payout(s, face, s.dice[0] === s.dice[1])
   }
   // Bonuses stay at risk until the player leaves the vault.
@@ -30,7 +27,8 @@ const Vault = (() => {
       case 2:
         return { goal: 'Take both 2 and 5', value: 2400, met: has(2) && has(5) }
       case 3:
-        if (s.used.length > 3) return null
+        if (s.used.length > 3 || (s.used.length === 3 && s.phase === 'pick'))
+          return null
         return {
           goal: 'Bank after exactly 3 picks',
           value: 3200,
@@ -44,7 +42,11 @@ const Vault = (() => {
           met: [1, 3, 5].every(has),
         }
       case 5:
-        return { goal: 'Take at least 5 dice', value: 9000, met: s.used.length >= 5 }
+        return {
+          goal: 'Take at least 5 dice',
+          value: 9000,
+          met: s.used.length >= 5,
+        }
       default:
         return null
     }
@@ -62,10 +64,31 @@ const Vault = (() => {
     if (keep) s.bank += haul
     s.message = keep
       ? (sweep ? 'Clean sweep! Doubled your bag. ' : '') +
-        'Banked ' + money(haul) + (extra ? ' including a ' + money(extra) + ' bonus.' : '.')
+        'Banked ' +
+        money(haul) +
+        (extra ? ' including a ' + money(extra) + ' bonus.' : '.')
       : 'Two reds! Lost ' + money(haul) + ' from this vault.'
     s.cash = 0
     s.phase = s.room === 5 ? 'done' : 'between'
+  }
+  // Index the stream by vault and pick. Banking early never changes
+  // the dice a friend gets in a later vault on the same challenge.
+  function rollChallenge(s, seed) {
+    const key = seed + '/' + s.room + '/' + s.used.length
+    let hash = 2166136261
+    for (const c of key) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619)
+    function random() {
+      let n = (hash += 0x6d2b79f5)
+      n = Math.imul(n ^ (n >>> 15), n | 1)
+      n ^= n + Math.imul(n ^ (n >>> 7), n | 61)
+      return ((n ^ (n >>> 14)) >>> 0) / 4294967296
+    }
+    // Guided runs always start with a choice, even on a friend's device.
+    if (seed.startsWith('g') && s.room === 1 && !s.used.length) {
+      const opening = [0.25, 0.75]
+      return roll(s, () => opening.shift())
+    }
+    return roll(s, random)
   }
   function roll(s, rand = Math.random) {
     if (s.phase !== 'ready') return false
@@ -87,7 +110,8 @@ const Vault = (() => {
     const gain = prize(s, face)
     if (s.phase !== 'pick' || !gain) return false
     s.cash += gain
-    s.message = '+' + money(gain) + '! Now ' + face + ' turns red for future rolls.'
+    s.message =
+      '+' + money(gain) + '! Now ' + face + ' turns red for future rolls.'
     s.used.push(face)
     s.phase = 'ready'
     if (s.used.length === 6) finish(s, true)
@@ -100,9 +124,26 @@ const Vault = (() => {
   }
   function next(s) {
     if (s.phase !== 'between') return false
-    Object.assign(s, fresh(), { bank: s.bank, hauls: s.hauls, room: s.room + 1 })
+    Object.assign(s, fresh(), {
+      bank: s.bank,
+      hauls: s.hauls,
+      room: s.room + 1,
+    })
     return true
   }
-  return { fresh, risk, contract, bonus, payout, prize, money, roll, pick, bank, next }
+  return {
+    fresh,
+    risk,
+    contract,
+    bonus,
+    payout,
+    prize,
+    money,
+    roll,
+    rollChallenge,
+    pick,
+    bank,
+    next,
+  }
 })()
 if (typeof module !== 'undefined') module.exports = Vault

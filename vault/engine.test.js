@@ -77,6 +77,7 @@ assert.deepEqual(pair.hauls, [haul])
 const timed = collect(3, [1, 2, 3])
 assert.equal(V.bonus(timed), 3200)
 roll(timed, 4, 5)
+assert.equal(V.bonus(timed), 0)
 V.pick(timed, 4)
 assert.equal(V.bonus(timed), 0)
 const odd = collect(4, [1, 3, 5])
@@ -94,3 +95,37 @@ V.pick(last, 6)
 assert.equal(last.bank, (bag + gain) * 2 + 9000)
 assert.equal(last.phase, 'done')
 console.log('Vault contracts and haul receipts passed.')
+
+function challengeStart(seed, picks) {
+  const s = V.fresh()
+  for (let i = 0; i < picks; i++) {
+    assert(V.rollChallenge(s, seed))
+    if (s.busted) break
+    assert(
+      V.pick(
+        s,
+        s.dice.find((n) => V.prize(s, n)),
+      ),
+    )
+  }
+  if (!s.busted) assert(V.bank(s))
+  assert(V.next(s))
+  assert(V.rollChallenge(s, seed))
+  return s.dice
+}
+const guided = V.fresh()
+V.rollChallenge(guided, 'g123')
+assert.deepEqual(guided.dice, [2, 5])
+const unique = new Set()
+for (let i = 0; i < 200; i++) {
+  const seed = 'r' + i
+  const dice = challengeStart(seed, 1)
+  assert.deepEqual(dice, challengeStart(seed, 4))
+  unique.add(dice.join(''))
+}
+assert(unique.size >= 32)
+assert.deepEqual(
+  challengeStart('2026-12-05', 2),
+  challengeStart('2026-12-05', 3),
+)
+console.log('Vault daily rolls match across different banking decisions.')

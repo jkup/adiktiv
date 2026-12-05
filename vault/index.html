@@ -1,4 +1,4 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -9,7 +9,10 @@
   </head>
   <body>
     <main>
-      <nav><a href="../">← Arcade</a><button id="help">Rules</button></nav>
+      <nav>
+        <a href="../">← Arcade</a><a id="mode"></a
+        ><button id="help">Rules</button>
+      </nav>
       <header>
         <h1>VAULT <i>ZERO</i></h1>
         <p>Keep as much cash as you can across five vaults.</p>
@@ -38,6 +41,13 @@
       <section id="actions">
         <button id="roll"></button><button id="bank"></button>
       </section>
+      <button id="share" hidden>Copy same-dice challenge</button>
+      <textarea
+        id="copy"
+        aria-label="Challenge to copy"
+        readonly
+        hidden
+      ></textarea>
     </main>
     <dialog>
       <h2>The heist</h2>
@@ -55,10 +65,14 @@
         matching dice.
       </p>
       <p>
-        From vault two, each vault offers a different bonus. Meet its goal
-        and bank to keep it. Rolling past an exact target forfeits that bonus.
+        From vault two, each vault offers a different bonus. Meet its goal and
+        bank to keep it. Rolling past an exact target forfeits that bonus.
       </p>
       <p>Collect all six to bank twice your bag plus any earned bonus.</p>
+      <p>
+        Daily and shared challenges give everyone the same rolls for each pick
+        in each vault. The daily changes at midnight UTC.
+      </p>
       <p>Keys · 1 or 2 picks a die, Space rolls or continues, B banks.</p>
       <form method="dialog"><button>Got it</button></form>
     </dialog>

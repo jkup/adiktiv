@@ -15,8 +15,7 @@ body {
   min-height: 100svh;
   display: grid;
   place-items: center;
-  background:
-    radial-gradient(ellipse at top, #11503c, transparent 72%),
+  background: radial-gradient(ellipse at top, #11503c, transparent 72%),
     repeating-linear-gradient(120deg, #ffffff04 0 1px, transparent 1px 9px);
 }
 main {
@@ -45,7 +44,7 @@ nav button {
   box-shadow: none;
 }
 h1 {
-  font: 1000 clamp(32px, 9vw, 54px)/1 system-ui;
+  font: 1000 clamp(32px, 9vw, 54px) / 1 system-ui;
   letter-spacing: -0.055em;
   margin: 6px 0;
   text-shadow: 0 4px #06241a;
@@ -87,9 +86,7 @@ header p,
   background: radial-gradient(circle at center, #108957, #075239 77%);
   border: 2px solid #ba9652;
   border-radius: 25px;
-  box-shadow:
-    inset 0 0 0 5px #073b2b,
-    inset 0 0 0 6px #d5ae586b,
+  box-shadow: inset 0 0 0 5px #073b2b, inset 0 0 0 6px #d5ae586b,
     0 7px 24px #00140d77;
 }
 #cash {
@@ -152,10 +149,7 @@ button:enabled:hover {
   padding: 12px;
   border-radius: 20%;
   background: linear-gradient(135deg, #fff, #ffe8ad);
-  box-shadow:
-    0 6px #d49d4f,
-    0 11px #002d20,
-    inset 0 0 0 3px #fff6d9;
+  box-shadow: 0 6px #d49d4f, 0 11px #002d20, inset 0 0 0 3px #fff6d9;
 }
 .die b {
   align-self: center;
@@ -169,9 +163,7 @@ button:enabled:hover {
 .red .die,
 #locks .red {
   background: #a02d34;
-  box-shadow:
-    0 6px #611b23,
-    inset 0 0 0 2px #ff827a;
+  box-shadow: 0 6px #611b23, inset 0 0 0 2px #ff827a;
   color: #fff;
 }
 .red .die b {
@@ -366,7 +358,8 @@ dialog::backdrop {
   margin: 0;
 }
 @media (max-height: 700px) {
-  #status, #hint {
+  #status,
+  #hint {
     font-size: 13px;
   }
   #odds {
@@ -401,4 +394,23 @@ dialog::backdrop {
 }
 #receipt b {
   color: var(--gold);
+}
+#mode {
+  color: var(--gold);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+#share {
+  margin: 8px auto;
+  color: var(--mint);
+  border: 1px solid var(--mint);
+  background: transparent;
+  box-shadow: none;
+}
+#copy {
+  display: block;
+  margin: 8px auto;
+  width: 100%;
+  min-height: 100px;
+  font: inherit;
 }
