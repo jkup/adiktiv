@@ -18,11 +18,7 @@ const EchoRoom = (() => {
   // Restart the stream each loop. Two friends get identical crystal locations
   // even if they collected different numbers or took different paths last loop.
   function dailyRoute(day, loop) {
-    let seed = Number(day.replace(/-/g, '')) ^ Math.imul(loop, 0x9e3779b9)
-    function random() {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-      return seed / 4294967296
-    }
+    const random = seeded(Number(day.replace(/-/g, '')) ^ Math.imul(loop, 0x9e3779b9))
     let last = loop === 1 ? { x: 210, y: 145 } : null
     return () => {
       let q
@@ -36,6 +32,42 @@ const EchoRoom = (() => {
       last = q
       return q
     }
+  }
+  // Daily layouts are independent of the player's path. In free play the seed
+  // repeats the random stream, but safe placements still react to your echoes.
+  function seeded(seed) {
+    return () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      return seed / 4294967296
+    }
+  }
+  function challenge(href, today) {
+    const query = new URL(href).searchParams
+    const date = query.get('daily') === 'today' ? today : query.get('daily')
+    const day =
+      /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+      Number.isFinite(Date.parse(date)) &&
+      new Date(date).toISOString().slice(0, 10) === date
+        ? date
+        : ''
+    const integer = (name, max) => {
+      const value = query.get(name)
+      return /^\d+$/.test(value) && Number(value) <= max ? Number(value) : null
+    }
+    return {
+      day,
+      seed: day ? null : integer('seed', 0xffffffff),
+      beat: integer('beat', 999999999),
+    }
+  }
+  function challengeURL(href, day, seed, score) {
+    const url = new URL(href)
+    url.search = ''
+    url.hash = ''
+    if (day) url.searchParams.set('daily', day)
+    else if (seed != null) url.searchParams.set('seed', seed)
+    if (score != null) url.searchParams.set('beat', score)
+    return url.href
   }
   function create(random = Math.random, emit = () => {}, day = '') {
     const p = { x: 210, y: 279 }
@@ -182,6 +214,6 @@ const EchoRoom = (() => {
     }
     return { s, tick }
   }
-  return { width, height, hz, length, create }
+  return { width, height, hz, length, create, seeded, challenge, challengeURL }
 })()
 if (typeof module !== 'undefined') module.exports = EchoRoom

@@ -363,3 +363,7 @@ figcaption strong {
     display: none;
   }
 }
+#outcome {
+  color: #66ffe4;
+  font-weight: 800;
+}

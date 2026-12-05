@@ -24,13 +24,8 @@ let game,
   expires = 0
 const keys = new Set()
 const today = () => new Date().toISOString().slice(0, 10)
-const requested = new URL(location.href).searchParams.get('daily') || ''
-let day =
-  /^\d{4}-\d{2}-\d{2}$/.test(requested) &&
-  Number.isFinite(Date.parse(requested)) &&
-  new Date(requested).toISOString().slice(0, 10) === requested
-    ? requested
-    : ''
+let { day, seed, beat } = EchoRoom.challenge(location.href, today())
+let runSeed, previousBest, beaten
 const bestKey = () => (day ? 'echoDaily-' + day : 'echoBest')
 const dayLabel = () =>
   new Date(day + 'T12:00Z').toLocaleDateString('en-GB', {
@@ -38,24 +33,18 @@ const dayLabel = () =>
     month: 'short',
     timeZone: 'UTC',
   })
-function challengeURL() {
-  const url = new URL(location.href)
-  url.search = ''
-  url.hash = ''
-  if (day) url.searchParams.set('daily', day)
-  return url.href
-}
 $('#mode').onclick = () => {
   if (active && !s.over) return
   day = day ? '' : today()
-  history.replaceState(null, '', challengeURL())
+  seed = beat = null
+  history.replaceState(null, '', EchoRoom.challengeURL(location.href, day))
   reset()
 }
 $('#share').onclick = async () => {
   const title = day ? 'Echo Room · ' + dayLabel() : 'Echo Room'
   const text =
     title + ' — ' + s.score + ' points, loop ' + s.loop + '. Can you beat me?'
-  const url = challengeURL()
+  const url = EchoRoom.challengeURL(location.href, day, runSeed, s.score)
   const message = text + ' ' + url
   if (navigator.share) {
     try {
@@ -121,8 +110,10 @@ function reset() {
   $('#mode').disabled = false
   $('#sharing').hidden = true
   $('#copy').hidden = true
-  $('#share').textContent = day ? 'Share daily challenge' : 'Share score'
-  game = EchoRoom.create(Math.random, effect, day)
+  previousBest = best
+  beaten = false
+  runSeed = seed ?? Math.floor(Math.random() * 4294967296)
+  game = EchoRoom.create(EchoRoom.seeded(runSeed), effect, day)
   s = game.s
   paused = active = false
   pointer = target = null
@@ -137,7 +128,8 @@ function reset() {
 function ui() {
   $('#loop').textContent = String(s.loop).padStart(2, '0')
   $('#score').textContent = s.score
-  $('#best').textContent = best
+  $('#record').textContent = beat == null ? 'Best' : beaten ? 'Beat ✓' : 'Beat'
+  $('#best').textContent = beat ?? best
   if (s.over) return
   const text = !active
     ? day
@@ -163,6 +155,17 @@ function modal(loss) {
     'Loop ' + s.loop + ' · ' + s.total + ' gems · ' + s.dodges + ' dodges'
   $('h2').textContent = loss ? s.score + ' points' : 'Paused'
   $('#result').textContent = loss ? s.over : 'Your echoes are frozen.'
+  const outcome = beat != null
+    ? beaten
+      ? 'Challenge won by ' + (s.score - beat) + ' points!'
+      : s.score === beat
+        ? 'Tied at ' + beat + '! One more pickup wins.'
+        : (beat - s.score) + ' points behind the target of ' + beat
+    : loss && s.score > previousBest
+      ? 'New personal best!'
+      : ''
+  $('#outcome').hidden = !loss || !outcome
+  $('#outcome').textContent = outcome
   $('#again').textContent = loss ? 'Try again' : 'Resume'
   $('#pause').disabled = true
   $('#replay').hidden = !s.collision
@@ -170,6 +173,7 @@ function modal(loss) {
   if (loss) {
     $('#mode').disabled = false
     $('#sharing').hidden = false
+    $('#share').textContent = beaten ? 'Challenge back' : 'Share challenge'
     $('#status').textContent = day
       ? 'Daily · ' + dayLabel() + ' · Same crystals on every retry'
       : 'Try daily for the same crystals as your friends'
@@ -268,11 +272,23 @@ function effect(type, p) {
   } else if (type === 'loop') {
     note(155, 310)
     note(310, 620, 0.18, 0.1)
-    banner = s.loop === 2 ? 'Dodge your first echo!' : 'ECHO ' + s.ghosts.length
+    const ghosts = s.ghosts.length
+    banner = ghosts === 1
+      ? 'Dodge your first echo!'
+      : ghosts % 5 === 0
+        ? ghosts * 5 + ' seconds · ' + ghosts + ' echoes!'
+        : 'ECHO ' + ghosts
     expires = clock + 0.74
   } else if (type === 'end') {
     note(230, 38, 0.55)
     modal(true)
+  }
+  if (beat != null && !beaten && s.score > beat) {
+    beaten = true
+    banner = 'Challenge beaten!'
+    expires = clock + 1.15
+    note(660, 990, 0.2)
+    note(990, 1320, 0.24, 0.12)
   }
   if (text)
     particles.push({

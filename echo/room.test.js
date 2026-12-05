@@ -101,3 +101,27 @@ const follow = (g) => g.tick(g.s.target.x - g.s.p.x, g.s.target.y - g.s.p.y)
   assert.deepEqual(a.s.target, b.s.target)
 }
 console.log('Echo Room checks passed')
+
+{
+  const base = 'https://example.com/echo/?old=1#fragment'
+  const today = '2026-12-05'
+  const read = (url) => Room.challenge(url, today)
+  assert.deepEqual(read(Room.challengeURL(base, today, 42, 123)), {
+    day: today, seed: null, beat: 123,
+  })
+  assert.deepEqual(read(Room.challengeURL(base, '', 0, 0)), {
+    day: '', seed: 0, beat: 0,
+  })
+  assert.equal(read('https://example.com/?daily=today').day, today)
+  assert.deepEqual(read('https://example.com/?daily=2026-02-30&beat=-1&seed=4294967296'), {
+    day: '', seed: null, beat: null,
+  })
+  assert.equal(Room.challengeURL(base, ''), 'https://example.com/echo/')
+  const a = Room.create(Room.seeded(387))
+  const b = Room.create(Room.seeded(387))
+  for (let i = 0; i < Room.length * 2; i++) {
+    follow(a)
+    follow(b)
+  }
+  assert.deepEqual(a.s, b.s)
+}
