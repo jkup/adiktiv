@@ -95,5 +95,6 @@ for (const dir of new Set([...games].map((file) => path.dirname(file)))) {
     .filter((name) => name.endsWith('.test.js')))
     execFileSync(process.execPath, [path.join(dir, file)], { stdio: 'inherit' })
 }
+execFileSync(process.execPath, ['recent.test.js'], { stdio: 'inherit' })
 execFileSync(process.execPath, ['worker.test.mjs'], { stdio: 'inherit' })
 console.log('Arcade checks passed')
