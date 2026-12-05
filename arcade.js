@@ -143,3 +143,32 @@ share.onclick = async () => {
     window.prompt('Copy the arcade link', url)
   }
 }
+
+// Match only catalog entries. Never turn an arbitrary stored URL into a link.
+function refreshRecent() {
+  const recent = document.querySelector('#recent')
+  recent.hidden = true
+  try {
+    const saved = localStorage.getItem('arcade.recent')
+    if (!saved) return
+    const url = new URL(saved, location.href)
+    const game = games.find((link) => {
+      const path = new URL(link.href).pathname
+      return (
+        url.origin === location.origin &&
+        url.pathname === path &&
+        !url.username &&
+        !url.password
+      )
+    })
+    if (!game) return
+    recent.href = game.href + url.search
+    recent.querySelector('strong').textContent =
+      game.querySelector('h3').textContent
+    recent.hidden = false
+  } catch {
+    // The full catalog stays usable without storage.
+  }
+}
+window.addEventListener('pageshow', refreshRecent)
+window.addEventListener('storage', refreshRecent)

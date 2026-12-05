@@ -51,8 +51,17 @@
     <main class="wrap">
       <div class="heading">
         <h2>Arcade</h2>
-        <span>07 games</span>
         <button id="share" hidden aria-live="polite">Share arcade</button>
+      </div>
+      <p class="intro">Seven free games. No downloads. No signups.</p>
+      <div class="shortcuts">
+        <a id="recent" hidden><small>Last played</small><strong></strong><span aria-hidden="true">→</span></a>
+        <nav aria-label="Daily challenges">
+          <small>Daily</small>
+          <a href="echo/?daily=today" aria-label="Daily Echo Room">Echo<span> Room</span></a>
+          <a href="gulp/?daily=today" aria-label="Daily Gulp Frenzy">Frenzy</a>
+          <a href="vault/?run=today" aria-label="Daily Vault Zero">Vault<span> Zero</span></a>
+        </nav>
       </div>
       <div class="games">
         <a href="echo/" style="--accent: #ff789a"
@@ -63,6 +72,17 @@
             <p>
               Every five seconds, a ghost repeats your last moves. Grab crystals
               and dodge yourself.
+            </p>
+          </div></a
+        >
+        <a href="gulp/" style="--accent: #ffe372"
+          ><canvas id="frenzy" width="900" height="540"></canvas>
+          <div>
+            <small>Trick shots</small>
+            <h3>Gulp! Frenzy</h3>
+            <p>
+              Launch through little fish to grow. Rewind mid-shot,
+              turn a corner and gobble up the crowns.
             </p>
           </div></a
         >
@@ -83,8 +103,8 @@
             <small>Momentum</small>
             <h3>Slipstream</h3>
             <p>
-              Hold to orbit a planet. Release on green to catch the next
-              one, or aim for gold to skip ahead.
+              Hold to orbit. Release on green, then hold again to catch
+              the next planet. Aim for gold to skip ahead.
             </p>
           </div></a
         >
@@ -110,17 +130,6 @@
             </p>
           </div></a
         >
-        <a href="gulp/" style="--accent: #ffe372"
-          ><canvas id="frenzy" width="900" height="540"></canvas>
-          <div>
-            <small>Trick shots</small>
-            <h3>Gulp! Frenzy</h3>
-            <p>
-              Swim through fish your size or smaller to grow. Rewind a shot
-              and change direction to catch the crowned fish.
-            </p>
-          </div></a
-        >
         <a class="classic" href="gulp/classic.html" style="--accent: #fba4db"
           ><canvas id="classic" width="900" height="540"></canvas>
           <div>
@@ -135,7 +144,7 @@
       </div>
     </main>
     <footer class="wrap">
-      Adiktiv Arcade <span>Made for touch, mouse and keyboard</span>
+      Adiktiv Arcade <span>Scores stay in this browser · Dailies reset at midnight UTC</span>
     </footer>
     <script src="gulp/art.js"></script>
     <script src="arcade.js"></script>

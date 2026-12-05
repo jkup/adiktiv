@@ -60,14 +60,13 @@ button:hover {
 .heading {
   justify-content: start;
   gap: 15px;
-  margin: 30px 0 23px;
+  margin: 26px 0 5px;
 }
 h2 {
   font-size: clamp(32px, 4vw, 46px);
   letter-spacing: -0.055em;
   line-height: 1.1;
 }
-.heading span,
 small {
   font:
     800 12px/1.3 ui-monospace,
@@ -75,16 +74,14 @@ small {
   letter-spacing: 0.095em;
   text-transform: uppercase;
 }
-.heading span {
-  color: #b9bbc4;
-  border: 1px solid #42434c;
-  border-radius: 30px;
-  padding: 5px 10px;
-}
+
 .games {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
+}
+[hidden] {
+  display: none !important;
 }
 a {
   color: inherit;
@@ -150,7 +147,7 @@ a:hover div:after,
 a:focus-visible div:after {
   background-color: color-mix(in srgb, var(--accent) 48%, black);
 }
-.classic {
+.games .classic {
   grid-column: 1/-1;
   display: flex;
   align-items: center;
@@ -198,9 +195,9 @@ footer.wrap {
     gap: 6px;
   }
   .heading {
-    margin: 23px 0 17px;
+    margin: 18px 0 4px;
   }
-  .classic {
+  .games .classic {
     display: block;
   }
   .classic canvas {
@@ -244,7 +241,64 @@ footer.wrap {
   border-color: var(--lime);
 }
 @media (max-width: 380px) {
-  .heading { gap: 8px; }
-  .heading span { font-size: 10px; padding: 4px 6px; }
-  #share { font-size: 12px; padding: 10px; }
+  .heading {
+    gap: 8px;
+  }
+
+  #share {
+    font-size: 12px;
+    padding: 10px;
+  }
+}
+.shortcuts,
+nav,
+#recent {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.shortcuts {
+  margin: 15px 0 22px;
+  gap: 12px 22px;
+}
+.shortcuts small {
+  color: var(--lime);
+  margin-right: 4px;
+}
+.shortcuts a {
+  --accent: var(--lime);
+  font-size: 14px;
+  font-weight: 700;
+  padding: 10px 16px;
+  border-radius: 24px;
+  line-height: 22px;
+}
+#recent {
+  border-color: #627b39;
+  background: #222b19;
+}
+#recent:hover {
+  border-color: var(--lime);
+}
+#recent span {
+  color: var(--lime);
+  font-size: 19px;
+}
+@media (max-width: 500px) {
+  .intro {
+    font-size: 14px;
+  }
+  .shortcuts {
+    margin: 12px 0 16px;
+  }
+  nav span {
+    display: none;
+  }
+  nav {
+    gap: 6px;
+  }
+  .shortcuts a {
+    padding: 10px clamp(9px, 3.5vw, 16px);
+  }
 }

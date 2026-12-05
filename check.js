@@ -67,7 +67,7 @@ function links(file) {
       continue
     }
     for (const attr of ['href', 'src']) {
-      const ref = attrs[attr]
+      const ref = attrs[attr]?.split('?')[0]
       if (!ref || ref.startsWith('#')) continue
       assert(
         !ref.startsWith('/') && !ref.includes(':'),

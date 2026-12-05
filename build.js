@@ -11,6 +11,7 @@ const files = [
   'classic.html',
   'arcade.css',
   'arcade.js',
+  'recent.js',
   'mark.svg',
 ]
 for (const name of fs.readdirSync('social')) {
