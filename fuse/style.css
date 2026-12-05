@@ -228,8 +228,8 @@ select {
   pointer-events: none;
 }
 .guided.low:after {
-  top: auto;
-  bottom: 96%;
+  top: 38%;
+  right: 99%;
 }
 .guided.crowded:after {
   display: none;
@@ -290,7 +290,7 @@ select {
 }
 @media (max-height: 720px) {
   main {
-    width: min(93vw, max(262px, calc(100svh - 266px)));
+    width: min(93vw, max(262px, calc(100svh - 282px)));
   }
   h1 {
     font-size: 29px;

@@ -67,13 +67,14 @@ function mount() {
   ]
   const [l, r] = extent(col),
     [t, b] = extent(row)
-  const scale = Math.min(140, 394 / Math.max(r - l, b - t))
+  const span = Math.max(r - l, b - t)
+  const wideGap = edges.every(
+    ([a, b]) => Math.abs(col(a) - col(b)) + Math.abs(row(a) - row(b)) >= 2,
+  )
+  const scale = Math.min(140, (wideGap ? 350 : 394) / span)
   const x = (i) => 250 + (col(i) - (l + r) / 2) * scale
   const y = (i) => 250 + (row(i) - (t + b) / 2) * scale
-  const sparse = edges.every(
-    ([a, b]) => Math.hypot(x(a) - x(b), y(a) - y(b)) >= 180,
-  )
-  const width = sparse ? 25 : 19.5
+  const width = wideGap ? 25 : 19.5
   $('#lamps').replaceChildren()
   lamps = new Map(
     nodes.map((i) => {
@@ -181,11 +182,20 @@ function update(note) {
         ' tap' +
         (moves.length === 1 ? '' : 's')
       : stuck
-        ? dark +
-          ' still dark. Undo and follow the arrows from a different start.'
-        : level <= 2
-          ? 'Tap the outlined light.'
-          : 'Power follows every arrow. Undo is free.')
+        ? missedStart(dark)
+        : moves.length
+          ? dark + ' still dark. Tap another starting light.'
+          : level <= 2
+            ? 'Try any light. You can always undo.'
+            : 'Power follows every arrow. Undo is free.')
+}
+function missedStart(dark) {
+  const last = moves[moves.length - 1].i
+  if (!puzzle.edges.some(([from]) => from === last))
+    return 'No arrows lead out of that light. Undo and start farther back.'
+  if (puzzle.edges.some(([a, b]) => !lit.has(a) && lit.has(b)))
+    return 'Power can’t go backwards. Undo and start on the dark side of an arrow.'
+  return dark + ' still dark. Undo and try a different starting light.'
 }
 function restart() {
   cancelAnimationFrame(frame)
