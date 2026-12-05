@@ -29,7 +29,10 @@ let board,
   started,
   chain = 0,
   raf = 0,
-  held = null
+  held = null,
+  pressedAt = 0,
+  preview = -1,
+  feedback = ""
 const X = (i) => (i % 5) * 100 + 50,
   Y = (i) => Math.floor(i / 5) * 100 + 50
 function tone(hz, len = 0.16) {
@@ -57,6 +60,8 @@ function restart() {
   queue = []
   wave = null
   chain = 0
+  held = null
+  preview = -1
   guide = Circuit.lesson(level)?.guide ?? -1
   focus = -1
   save('level', level)
@@ -78,7 +83,7 @@ function update(message) {
   $('#undo').disabled = !historyStack.length || !!wave
   $('#hint').disabled = !taps || !!wave
   $('#next').hidden = !won
-  $('#status').textContent =
+  feedback =
     message ||
     (won
       ? 'Circuit cleared! Last chain ×' + chain
@@ -86,11 +91,12 @@ function update(message) {
         ? 'Still live! Undo or try again.'
         : guide >= 0
           ? 'Follow the lightning bolt.'
-          : 'Aim along rows and columns.')
+          : 'Tap to pop. Hold and release to preview sparks.')
   draw()
 }
 function trigger(i) {
   if (!board[i] || !taps || wave) return
+  preview = -1
   historyStack.push({ board, taps, chain })
   guide = -1
   taps--
@@ -117,7 +123,11 @@ function advance(now) {
     save('best', best)
   }
   tone(196 * 2 ** ([0, 4, 7, 12, 16, 19, 24][Math.min(6, chain - 1)] / 12))
-  update('Chain ×' + chain)
+  const hit = wave.beams.map(([, i]) => i)
+  const doubled = hit.find((i, k) => hit.indexOf(i) !== k && board[i] === 2)
+  const note = doubled !== undefined ? 'Two sparks pop the 2!' :
+    hit.some(i => board[i] === 2 && wave.after[i] === 1) ? 'One spark turns a 2 into a 1.' : ''
+  update('Chain ×' + chain + (note ? ' · ' + note : ''))
 }
 function rect(x, y, w, h, r, color) {
   c.beginPath()
@@ -125,7 +135,7 @@ function rect(x, y, w, h, r, color) {
   c.fillStyle = color
   c.fill()
 }
-function bolt(a, b, t, bright) {
+function bolt(a, b, t) {
   const dx = X(b) - X(a),
     dy = Y(b) - Y(a),
     d = Math.hypot(dx, dy)
@@ -137,23 +147,49 @@ function bolt(a, b, t, bright) {
   for (let i = 1; i < (d * t) / 9; i++)
     c.lineTo(
       i * 9,
-      bright ? Math.sin(i * 432.9 + a + Math.floor(t * 7)) * 8 : 0,
+      reduced ? 0 : Math.sin(i * 432.9 + a + Math.floor(t * 7)) * 8,
     )
   c.lineTo(d * t, 0)
   c.lineJoin = 'round'
-  if (bright) {
-    c.strokeStyle = '#ff9211'
-    c.lineWidth = 9
-    c.stroke()
-    c.strokeStyle = '#fffdbb'
-    c.lineWidth = 4
-  } else {
-    c.strokeStyle = '#fff36e'
-    c.lineWidth = 3
-    c.setLineDash([5, 5])
-  }
+  c.strokeStyle = '#ff9211'
+  c.lineWidth = 9
+  c.stroke()
+  c.strokeStyle = '#fffdbb'
+  c.lineWidth = 4
   c.stroke()
   c.restore()
+}
+// Draw over the gap, even when two batteries sit right next to one another.
+function arrow(a, b) {
+  const dx = X(b) - X(a), dy = Y(b) - Y(a)
+  const end = Math.hypot(dx, dy) - 32
+  c.save()
+  c.translate(X(a), Y(a))
+  c.rotate(Math.atan2(dy, dx))
+  c.beginPath()
+  c.moveTo(34, -4)
+  c.lineTo(end - 16, -4)
+  c.lineTo(end - 16, -14)
+  c.lineTo(end, 0)
+  c.lineTo(end - 16, 14)
+  c.lineTo(end - 16, 4)
+  c.lineTo(34, 4)
+  c.closePath()
+  c.lineJoin = 'round'
+  c.strokeStyle = '#181c22'
+  c.lineWidth = 7
+  c.stroke()
+  c.fillStyle = '#7affde'
+  c.fill()
+  c.restore()
+}
+function badge(i, text) {
+  const x = X(i), y = Y(i)
+  rect(x - 31, y + 12, 62, 28, 6, '#12332e')
+  c.fillStyle = '#95ffdf'
+  c.font = '900 20px system-ui'
+  c.textAlign = 'center'
+  c.fillText(text, x, y + 33)
 }
 function tile(i, n, hot) {
   const x = X(i),
@@ -182,7 +218,7 @@ function draw(now = performance.now()) {
   }
   c.setTransform(2, 0, 0, 2, 0, 0)
   c.clearRect(0, 0, 500, 500)
-  const aim = board[focus] ? focus : guide
+  const aim = !taps ? -1 : board[preview] ? preview : board[focus] ? focus : guide
   const targets = !wave && board[aim] ? Circuit.targets(board, aim) : []
   for (let i = 0; i < 25; i++) {
     const x = X(i),
@@ -192,31 +228,43 @@ function draw(now = performance.now()) {
     rect(x - 11, y - 2, 22, 4, 2, '#373c41')
     rect(x - 2, y - 11, 4, 22, 2, '#373c41')
   }
-  for (const b of targets) bolt(aim, b, 1, false)
+  const status = board[preview] && !wave
+    ? (targets.length ? 'First sparks shown. ' : 'No neighbors in line. ') + 'Tap again to pop.'
+    : feedback
+  if ($('#status').textContent !== status) $('#status').textContent = status
+  const description = board[aim] && !wave
+    ? ' Row ' + (Math.floor(aim / 5) + 1) + ', column ' + (aim % 5 + 1) +
+      ', battery ' + board[aim] + ', sends ' + targets.length + ' sparks.'
+    : ''
+  canvas.setAttribute('aria-label', 'Battery grid. Arrow keys to aim, Space to pop.' + description)
   if (wave)
     for (const [a, b] of wave.beams)
-      bolt(a, b, reduced ? 1 : Math.min(1, t * 1.5), true)
+      bolt(a, b, reduced ? 1 : Math.min(1, t * 1.5))
   board.forEach((n, i) => {
     if (!n || wave?.burst.includes(i)) return
-    tile(i, n, i === aim || targets.includes(i))
+    tile(i, n, i === aim)
   })
+  for (const i of targets) {
+    arrow(aim, i)
+    badge(i, board[i] === 1 ? 'POP' : '→ ' + (board[i] - 1))
+  }
   if (board[guide] && !wave) {
-    const x = X(guide),
-      y = Y(guide)
-    c.strokeStyle = '#fffbd5'
-    c.lineWidth = 6
-    c.strokeRect(x - 46, y - 46, 92, 92)
-    c.fillStyle = '#392814'
+    const x = X(guide) + 29, y = Y(guide) - 28
+    rect(x - 17, y - 18, 34, 36, 10, '#191917')
+    c.fillStyle = '#ffda40'
     c.beginPath()
-    c.moveTo(x + 18, y - 26)
-    c.lineTo(x + 32, y - 26)
-    c.lineTo(x + 24, y - 14)
-    c.lineTo(x + 31, y - 14)
-    c.lineTo(x + 13, y + 4)
-    c.lineTo(x + 19, y - 10)
-    c.lineTo(x + 12, y - 10)
+    c.moveTo(x - 3, y - 13)
+    c.lineTo(x + 10, y - 13)
+    c.lineTo(x + 2, y - 2)
+    c.lineTo(x + 10, y - 2)
+    c.lineTo(x - 7, y + 14)
+    c.lineTo(x - 2, y + 2)
+    c.lineTo(x - 10, y + 2)
     c.fill()
   }
+  if (wave && (t >= 0.55 || reduced))
+    for (const i of new Set(wave.beams.map(([, target]) => target)))
+      badge(i, wave.after[i] ? '→ ' + wave.after[i] : 'POP')
   if (wave) {
     for (const i of wave.burst) {
       const x = X(i),
@@ -253,7 +301,9 @@ function at(e) {
   return x < 0 || x >= 5 || y < 0 || y >= 5 ? -1 : y * 5 + x
 }
 canvas.onpointerdown = (e) => {
-  if (e.button || wave || held !== null) return
+  if (e.button || wave || !taps || held !== null) return
+  pressedAt = performance.now()
+  preview = -1
   held = e.pointerId
   canvas.setPointerCapture(held)
   focus = at(e)
@@ -268,7 +318,13 @@ canvas.onpointermove = (e) => {
 canvas.onpointerup = (e) => {
   if (held === e.pointerId) {
     held = null
-    trigger(at(e))
+    focus = at(e)
+    // A long press is a free inspection, including after lifting the finger.
+    if (board[focus] && performance.now() - pressedAt >= 275) {
+      preview = focus
+      draw()
+    } else if (board[focus]) trigger(focus)
+    else draw()
   }
 }
 canvas.onlostpointercapture = () => {
@@ -281,25 +337,34 @@ canvas.onpointerleave = () => {
   }
 }
 canvas.onkeydown = (e) => {
-  if (wave) return
+  if (wave || !taps) return
+  if (e.key === 'Escape') {
+    preview = focus = -1
+    draw()
+  }
   const dirs = { ArrowUp: -5, ArrowDown: 5, ArrowLeft: -1, ArrowRight: 1 }
   if (e.key in dirs) {
     e.preventDefault()
     const d = dirs[e.key]
+    if (board[preview]) focus = preview
+    preview = -1
     if (!board[focus]) focus = board[guide] ? guide : board.findIndex(Boolean)
-    else
-      for (let n = 1; n <= 25; n++) {
-        const i = (focus + d * n + 125) % 25
-        if (board[i]) {
-          focus = i
-          break
-        }
+    else {
+      // Prefer a straight line, then the nearest battery in that direction.
+      // This also reaches disconnected islands on sparse boards.
+      const cost = (i) => {
+        const dx = X(i) - X(focus), dy = Y(i) - Y(focus)
+        const [along, across] = Math.abs(d) === 1 ? [dx, dy] : [dy, dx]
+        return along * d > 0 && board[i] ? Math.abs(along) + 6 * Math.abs(across) : Infinity
       }
+      const nearest = board.map((_, i) => i).sort((a, b) => cost(a) - cost(b))[0]
+      if (Number.isFinite(cost(nearest))) focus = nearest
+    }
     draw()
   }
   if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault()
-    trigger(board[focus] ? focus : board[guide] ? guide : board.findIndex(Boolean))
+    trigger(board[preview] ? preview : board[focus] ? focus : board[guide] ? guide : board.findIndex(Boolean))
   }
 }
 canvas.onfocus = () => {
@@ -312,7 +377,7 @@ $('#sound').onclick = () => {
   sound = !sound
   save('sound', sound)
   tone(440)
-  update($('#status').textContent)
+  update(feedback)
 }
 $('#retry').onclick = restart
 $('#next').onclick = () => {
@@ -321,6 +386,7 @@ $('#next').onclick = () => {
   canvas.focus({ preventScroll: true })
 }
 $('#undo').onclick = () => {
+  preview = -1
   const old = historyStack.pop()
   board = old.board
   taps = old.taps
@@ -330,10 +396,16 @@ $('#undo').onclick = () => {
   update()
 }
 $('#hint').onclick = () => {
+  preview = -1
   const path = Circuit.solve(board, taps)
   if (path) {
     guide = focus = path[0]
-    update('Try the battery marked with a bolt.')
+    const waves = Circuit.fire(board, guide)
+    const left = waves[waves.length - 1].after.filter(Boolean).length
+    const popped = board.filter(Boolean).length - left
+    update(left
+      ? 'The bolt pops ' + popped + ', leaving ' + left + ' for your next move.'
+      : 'The bolt starts a chain that clears all ' + popped + '.')
   } else update('No clear from here. Undo a tap.')
 }
 document.addEventListener('keydown', (e) => {
