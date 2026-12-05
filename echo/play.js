@@ -79,6 +79,8 @@ function ui() {
   $('#best').textContent = best
   const text = !active
     ? 'Tap to move, drag or use arrows'
+    : s.taken && s.streak && s.shield
+      ? 'Close dodges this loop · ' + s.streak + ' · Next +' + 15 * Math.min(5, s.streak + 1)
     : s.taken === 0
       ? 'Get one crystal before time runs out!'
       : s.shield
@@ -90,7 +92,7 @@ function modal(loss) {
   pointer = target = null
   keys.clear()
   $('#panel').hidden = false
-  $('#eyebrow').textContent = 'Loop ' + s.loop + ' · ' + s.total + ' crystals'
+  $('#eyebrow').textContent = 'Loop ' + s.loop + ' · ' + s.total + ' gems · ' + s.dodges + ' dodges'
   $('h2').textContent = loss ? s.score + ' points' : 'Paused'
   $('#result').textContent = loss ? s.over : 'Your echoes are frozen.'
   $('#again').textContent = loss ? 'Try again' : 'Resume'
@@ -164,8 +166,11 @@ function effect(type, p) {
     note(f, f * 1.04)
     text = '+' + p.points
   } else if (type === 'graze') {
-    note(440, 980, 0.08)
-    text = 'Close! +15'
+    const level = Math.min(5, p.streak)
+    note(400 + 80 * level, 1200, 0.12)
+    note(800 + 100 * level, 1800, 0.1, 0.05)
+    text = (level > 1 ? 'Dodge ×' + level : 'Close!') + ' +' + p.points
+    if (!reduced) particles.push({ ring: true, x:p.x, y:p.y, vy:0, life:0.32 })
   } else if (type === 'hit') {
     note(280, 55)
     text = 'Shield broken'
@@ -175,7 +180,7 @@ function effect(type, p) {
   } else if (type === 'loop') {
     note(155, 310)
     note(310, 620, 0.18, 0.1)
-    banner = 'ECHO ' + s.ghosts.length
+    banner = s.loop === 2 ? 'Dodge your first echo!' : 'ECHO ' + s.ghosts.length
     expires = clock + 0.74
   } else if (type === 'end') {
     note(230, 38, 0.55)
@@ -359,7 +364,9 @@ function draw() {
     for (let i = s.frame + 6; i <= Math.min(ticks, s.frame + 45); i += 5)
       circle(g.path[i].x, g.path[i].y, 2, '#ff7eaeaa')
     if (left < 0.8) circle(g.path[0].x, g.path[0].y, 20, null, '#ff507e88')
-    ghost(g.path[s.frame], s.frame <= 48)
+    const pos = g.path[s.frame]
+    if (g.close) circle(pos.x, pos.y, 24, null, '#ffdd73', 2)
+    ghost(pos, s.frame <= 48)
   }
   const q = s.target
   c.save()
@@ -393,7 +400,8 @@ function draw() {
   c.restore()
   for (const p of particles) {
     c.globalAlpha = Math.min(1, p.life * 4)
-    if (p.text) label(p.text, p.x, p.y, p.color, 19)
+    if (p.ring) circle(p.x,p.y,23 + (0.32-p.life)*148,null,gold,3)
+    else if (p.text) label(p.text, p.x, p.y, p.color, 19)
     else circle(p.x, p.y, 2.8, p.color)
   }
   c.globalAlpha = 1

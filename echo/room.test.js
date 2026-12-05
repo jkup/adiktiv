@@ -52,4 +52,28 @@ const follow = (g) => g.tick(g.s.target.x - g.s.p.x, g.s.target.y - g.s.p.y)
   run(g, 300, -1, -1)
   assert.deepEqual(g.s.p, { x: 15, y: 15 })
 }
+{
+  const events=[]
+  const g=Room.create(Math.random,(type,p)=>{if(type==='graze')events.push(p.points)})
+  const ghost = x => ({path:Array(Room.length+1).fill({x,y:279})})
+  g.s.ghosts.push(ghost(175),ghost(300))
+  run(g,49)
+  assert.deepEqual(events,[])
+  run(g,10,1)
+  assert.deepEqual(events,[15])
+  run(g,13,1)
+  run(g,23,-1)
+  assert.deepEqual(events,[15,30])
+  run(g,12,1)
+  assert.equal(g.s.dodges,2)
+  assert.equal(g.s.score,45)
+}
+{
+  const g=Room.create()
+  g.s.ghosts.push({path:Array(Room.length+1).fill({x:175,y:279})})
+  run(g,49)
+  run(g,8,-1)
+  assert(g.s.over)
+  assert.equal(g.s.dodges,0)
+}
 console.log('Echo Room checks passed')

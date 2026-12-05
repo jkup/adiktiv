@@ -25,6 +25,8 @@ const EchoRoom = (() => {
       loop: 1,
       score: 0,
       total: 0,
+      dodges: 0,
+      streak: 0,
       taken: 0,
       target: { x: 210, y: 145 },
       over: '',
@@ -108,17 +110,34 @@ const EchoRoom = (() => {
           }
           s.shield = false
           s.immune = hz
+          s.streak = 0
+          for (const echo of s.ghosts) echo.close = false
           emit('hit', p)
-        } else if (d < 43 && !g.grazed) {
-          g.grazed = true
-          s.score += 15
-          emit('graze', p)
+        }
+      }
+      // Pay only on escape. Running straight into a ghost earns nothing.
+      // Each distinct echo is worth one dodge per loop.
+      if (s.frame > 48 && !s.immune) {
+        for (const g of s.ghosts) {
+          if (g.grazed) continue
+          const d = distance(p, g.path[s.frame])
+          if (d < 44) g.close = true
+          if (g.close && d >= 50) {
+            g.grazed = true
+            g.close = false
+            s.dodges++
+            s.streak++
+            const points = 15 * Math.min(5, s.streak)
+            s.score += points
+            emit('graze', { ...p, points, streak: s.streak })
+          }
         }
       }
       if (s.frame === length) {
         if (!s.taken) return end('No crystal this loop.')
         s.ghosts.push({ path: s.path })
-        for (const g of s.ghosts) g.grazed = false
+        for (const g of s.ghosts) g.grazed = g.close = false
+        s.streak = 0
         s.path = [{ ...p }]
         s.frame = 0
         s.loop++
