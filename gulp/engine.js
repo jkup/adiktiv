@@ -19,6 +19,25 @@ const Reef = (() => {
     dt = 1 / 120,
     capacity = 12
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
+  // The first contact along a vertical drop also powers the swap suggestion.
+  function landing(fish, k, aim) {
+    const r = radii[k],
+      x = clamp(aim, r, W - r)
+    let y = H - r,
+      match = null
+    for (const p of fish) {
+      const span = (r + p.r) ** 2 - (p.x - x) ** 2
+      if (span < 0) continue
+      const contact = p.y - Math.sqrt(span)
+      if (contact >= y) continue
+      y = contact
+      match = p.k === k ? p : null
+    }
+    return { x, y, r, match }
+  }
+  function canMatch(fish, k) {
+    return fish.some((p) => p.k === k && landing(fish, k, p.x).match)
+  }
   function create(random = Math.random, emit = () => {}) {
     const s = {
       fish: [],
@@ -209,6 +228,18 @@ const Reef = (() => {
     }
     return { s, step, drop, stir, swap }
   }
-  return { names, radii, W, H, line, dt, capacity, clamp, create }
+  return {
+    names,
+    radii,
+    W,
+    H,
+    line,
+    dt,
+    capacity,
+    clamp,
+    landing,
+    canMatch,
+    create,
+  }
 })()
 if (typeof module !== 'undefined') module.exports = Reef

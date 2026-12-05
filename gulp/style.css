@@ -441,3 +441,9 @@ dialog button {
     display: none;
   }
 }
+#next.suggest {
+  background: #ffe175;
+  color: #032946;
+  border-color: #fff5ca;
+  letter-spacing: 0;
+}

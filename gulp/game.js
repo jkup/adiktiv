@@ -21,7 +21,9 @@ let best = read('best', 0),
   audio,
   aim = 260,
   held = null,
-  played = false
+  played = false,
+  swapped = read('swapped', false),
+  nextCheck = 0
 let world = Reef.create(Math.random, eventFX),
   s = world.s,
   particles = [],
@@ -118,11 +120,15 @@ function ui() {
     'aria-label',
     'Swap ' + names[s.current] + ' with next ' + names[s.next],
   )
+  nextCheck = 0
   const n = $('#next canvas').getContext('2d')
   n.clearRect(0, 0, 100, 100)
   Art.draw(n, s.next, 50, 50, 42)
   $('.fill').style.transform = 'scaleX(' + s.charge / capacity + ')'
   $('#stir').classList.toggle('ready', s.charge === capacity)
+  $('#stirLabel').textContent =
+    s.charge === capacity ? 'Stir the tank' : 'Whirlpool'
+  $('#stir').title = 'Mix the fish and reset the danger timer'
   $('small').textContent =
     s.charge === capacity ? 'Ready!' : s.charge + ' / ' + capacity
   $('#sound').setAttribute('aria-label', sound ? 'Mute sound' : 'Enable sound')
@@ -157,7 +163,7 @@ function modal(mode) {
       best.toLocaleString() +
       '</p>'
     : help
-      ? 'Drag to aim and release to drop. Tap Next to swap the two upcoming drops. Two matching creatures become the next one in the food chain.<p>Merge quickly for up to 8× points. Every 12 merges, use Whirlpool to stir the tank.</p>Keep the pile below the dashed line. Two seconds above it ends your run. Match two whales to clear them and keep playing.<p>← → aim · Space drops · S swaps · W stirs · P pauses</p>'
+      ? 'Drag to aim and release to drop. Tap Swap to trade the next two drops for free. Two matching creatures become the next one in the food chain.<p>Merge quickly for up to 8× points. Every 12 merges, use Whirlpool to stir the tank.</p>Keep the pile below the dashed line. Two seconds above it ends your run. Match two whales to clear them and keep playing.<p>← → aim · Space drops · S swaps · W stirs · P pauses</p>'
       : confirm
         ? 'This will end your current run. Your best score stays.'
         : 'Your run is saved on this device.'
@@ -214,6 +220,8 @@ $('#stir').onclick = stir
 function swap() {
   initAudio()
   if (world.swap()) {
+    swapped = true
+    save('swapped', true)
     note(420, 620, 0.11)
     dirty = true
     persist()
@@ -323,6 +331,7 @@ function circle(x, y, r, fill, stroke) {
 function render() {
   ctx.clearRect(0, 0, W, H)
   const t = s.time,
+    nearLine = s.fish.some((p) => p.age > 0.65 && p.y - p.r < line + 75),
     danger = s.fish.reduce((n, p) => Math.max(n, p.danger), 0)
   for (let i = 0; i < 34; i++) {
     const y = H - ((i * 73 + (reduced ? 0 : t) * (7 + (i % 8))) % (H + 20)),
@@ -333,7 +342,7 @@ function render() {
     ctx.fillStyle = '#fe506d44'
     ctx.fillRect(0, 0, W, line)
   }
-  ctx.strokeStyle = danger ? '#ff6475' : '#ccfbff99'
+  ctx.strokeStyle = danger ? '#ff6475' : nearLine ? '#ffe376' : '#ccfbff99'
   ctx.lineWidth = 2
   ctx.setLineDash([7, 8])
   ctx.beginPath()
@@ -345,16 +354,18 @@ function render() {
     ctx.fillStyle = '#ff6475'
     ctx.fillRect(0, line - 4, (W * danger) / 2, 5)
   }
-  const r = radii[s.current],
-    x = clamp(aim, r, W - r)
-  let y = H - r,
-    match = null
-  for (const p of s.fish) {
-    const span = (r + p.r) ** 2 - (p.x - x) ** 2
-    if (span >= 0 && p.y - Math.sqrt(span) < y) {
-      y = p.y - Math.sqrt(span)
-      match = p.k === s.current ? p : null
-    }
+  const { r, x, y, match } = Reef.landing(s.fish, s.current, aim)
+  if (t >= nextCheck) {
+    nextCheck = t + 0.25
+    const suggest =
+      played &&
+      !swapped &&
+      s.next !== s.current &&
+      t > s.ready &&
+      !Reef.canMatch(s.fish, s.current) &&
+      Reef.canMatch(s.fish, s.next)
+    $('#next').classList.toggle('suggest', suggest)
+    $('#next span').textContent = suggest ? 'Free swap' : 'Swap ⇄'
   }
   for (let dy = 53 + r + 9; dy < y - r; dy += 14) circle(x, dy, 2, '#e6ffffaa')
   if (y > line)
@@ -369,7 +380,7 @@ function render() {
   // Keep the drop visible at either wall. Move the preview only when the aim approaches its edge.
   if (x + r > W - 105) $('#next').classList.add('left')
   else if (x - r < 105 || x <= 260) $('#next').classList.remove('left')
-  if (t - s.last < 1.35) {
+  if (!nearLine && t - s.last < 1.35) {
     ctx.save()
     ctx.translate(157, 102)
     ctx.fillStyle = '#ffdf73'
@@ -417,6 +428,22 @@ function render() {
       p.tilt,
       (t + p.x * 0.013 + p.k) % 4.3 < 0.11,
     )
+  }
+  if (nearLine) {
+    const warning = danger
+      ? 'Clear the line · ' + Math.max(0, 2 - danger).toFixed(1) + 's'
+      : 'Keep below this line'
+    ctx.save()
+    ctx.font = '900 17px system-ui'
+    ctx.textAlign = 'center'
+    ctx.lineJoin = 'round'
+    ctx.lineWidth = 6
+    ctx.strokeStyle = '#032946'
+    ctx.fillStyle = danger ? '#ffbec3' : '#ffe376'
+    const side = x < W / 2 ? W - 105 : 105
+    ctx.strokeText(warning, side, line + 25)
+    ctx.fillText(warning, side, line + 25)
+    ctx.restore()
   }
   for (const p of particles) {
     ctx.globalAlpha = clamp(p.life * 3, 0, 1)

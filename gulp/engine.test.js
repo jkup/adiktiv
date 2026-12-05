@@ -107,3 +107,11 @@ test('Seeded full run conserves creature value across merges and stays finite', 
   }
   assert(g.s.over)
 })
+test('Swap hints distinguish an exposed match from one buried under another fish', () => {
+  const pile = [fish(0, 220, 618), fish(1, 220, 570)]
+  assert(!R.canMatch(pile, 0))
+  assert(R.canMatch(pile, 1))
+  assert.equal(R.landing(pile, 1, 220).match, pile[1])
+  assert.equal(R.landing(pile, 1, 220).y, 570 - 2 * R.radii[1])
+  assert.equal(R.landing(pile, 0, -100).x, R.radii[0])
+})
