@@ -105,7 +105,10 @@ function panel() {
     game.score() +
     ' points · ' +
     s.hits +
-    (s.hits === 1 ? ' bounce' : ' bounces')
+    (s.hits === 1 ? ' bounce' : ' bounces') +
+    (s.rockets
+      ? ' · ' + s.rockets + (s.rockets === 1 ? ' rocket' : ' rockets')
+      : '')
   $('#tricks').textContent = s.tricks
     ? s.tricks +
       (s.tricks === 1 ? ' hoop' : ' hoops') +
@@ -276,6 +279,55 @@ function star(x, y, r) {
   paint(sun, ink, 2.6)
   oval(x - 3, y - 3, 2, 2, paper)
 }
+function triangle(x, y, w, h, color) {
+  c.beginPath()
+  c.moveTo(x - w, y)
+  c.lineTo(x, y + h)
+  c.lineTo(x + w, y)
+  c.closePath()
+  paint(color, ink, 2)
+}
+function boost() {
+  c.save()
+  if (!reduced) {
+    c.globalAlpha = 0.65 * Math.min(1, s.rocket * 4)
+    for (let i = 0; i < 24; i++) {
+      const x = (i * 149) % 400,
+        y = ((i * 113 + s.time * (980 + (i % 4) * 170)) % 740) - 80
+      line(x, y, x, y + 22 + (i % 5) * 11, paper, 2 + (i % 3))
+    }
+  }
+  c.globalAlpha = 1
+  c.translate(s.x, s.y - s.cam)
+  c.rotate(Math.atan2(s.vx, Math.max(500, -s.vy)))
+  const length = reduced
+    ? 40
+    : (85 + 12 * Math.sin(s.time * 32)) * Math.min(1, s.rocket * 4)
+  triangle(0, 21, 14, length, '#ff8127')
+  triangle(0, 21, 8, length * 0.58, sun)
+  triangle(-19, 28, 9, -30, pink)
+  triangle(19, 28, 9, -30, pink)
+  oval(0, 0, 26, 33, paper, ink)
+  oval(0, -30, 12, 7, pink, ink)
+  c.restore()
+}
+function charge() {
+  const filled = s.rocket ? 3 : s.combo % 3
+  for (let i = 0; i < 3; i++) {
+    const x = 163 + i * 23
+    oval(x, 28, 8, 8, i < filled ? sun : paper, ink, 2.5)
+    if (i < filled) oval(x - 2, 25, 2, 2, paper)
+  }
+  c.save()
+  c.translate(236, 28)
+  c.rotate(0.55)
+  triangle(0, 8, 5, 6 + filled * 2, sun)
+  triangle(-6, 8, 4, -10, pink)
+  triangle(6, 8, 4, -10, pink)
+  oval(0, -2, 7, 13, paper, ink, 2)
+  oval(0, -4, 3, 3, s.rocket ? sun : pink, ink, 1.6)
+  c.restore()
+}
 function ball(x, y) {
   c.save()
   c.translate(x, y)
@@ -390,6 +442,7 @@ function draw() {
     label('Hit the yellow middle', 200, 532, 18, sun)
     label('3 in a row = rocket boost', 200, 558, 18)
   }
+  if (s.rocket) boost()
   ball(s.x, s.y - s.cam)
   for (const p of fx) {
     if (p.text) label(p.text, p.x, p.y - s.cam, 20, sun)
@@ -397,8 +450,7 @@ function draw() {
   }
   label(game.score(), 17, 41, 32, paper, 'left')
   label(Math.floor((245 - s.top) / 10) + ' m', 384, 39, 20, paper, 'right')
-  for (let i = 0; i < 3; i++)
-    oval(176 + i * 24, 28, 8, 8, i < s.combo % 3 ? sun : paper, ink, 2.5)
+  charge()
   if (until > s.time && !(s.hoop && s.vy >= 0)) label(banner, 200, 94, 29, sun)
 }
 let last = 0,
