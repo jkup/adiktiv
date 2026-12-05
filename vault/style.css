@@ -81,6 +81,9 @@ header p,
   font-size: clamp(15px, 4.5vw, 23px);
   letter-spacing: -0.04em;
 }
+#banked.ahead {
+  color: var(--mint);
+}
 .felt {
   padding: 22px 16px 14px;
   background: radial-gradient(circle at center, #108957, #075239 77%);
@@ -352,6 +355,18 @@ dialog::backdrop {
   height: 100%;
   background: #ff6861;
   border-right: 2px solid #002e25;
+}
+#odds.high {
+  background: #351c20;
+  box-shadow: inset 0 0 0 2px var(--red);
+}
+#odds.high #risk {
+  color: #ffc3b9;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .meter div {
+    transition: width 180ms ease-out;
+  }
 }
 #upside {
   color: var(--mint);

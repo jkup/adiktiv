@@ -1,10 +1,19 @@
 const $ = (q) => document.querySelector(q)
 const { money } = Vault
-const requested = new URLSearchParams(location.search).get('run') || ''
+const entryURL = new URL(location.href)
+if (entryURL.searchParams.get('run') === 'today') {
+  entryURL.searchParams.set('run', new Date().toISOString().slice(0, 10))
+  history.replaceState(history.state, '', entryURL)
+}
+const requested = entryURL.searchParams.get('run') || ''
 const challenge = /^(?:[gr][0-9a-z]{1,15}|\d{4}-\d{2}-\d{2})$/.test(requested)
   ? requested
   : ''
 const daily = challenge.includes('-')
+const target =
+  challenge && /^\d{1,6}$/.test(entryURL.searchParams.get('beat'))
+    ? Number(entryURL.searchParams.get('beat'))
+    : null
 const bestKey = daily ? 'vault.daily.' + challenge : 'vault.best'
 function newSeed() {
   return (
@@ -16,18 +25,85 @@ let s = Vault.fresh(),
   best = 0,
   learned = false
 try {
-  best = Number(localStorage.getItem(bestKey)) || 0
   learned = !!localStorage.getItem('vault.learned')
 } catch {}
-let seed = challenge || newSeed()
-$('#mode').href = challenge
-  ? location.pathname
-  : '?run=' + new Date().toISOString().slice(0, 10)
+let seed, moves, saved
+const saveKey = 'vault.moves.v1.' + (challenge || 'random')
+
+// Store only choices. Replaying the fixed dice reconstructs even an unpicked
+// roll, without trusting balances or display strings from local storage.
+function apply(state, key, move) {
+  if (move === 'bank') return Vault.bank(state)
+  if (move === 'roll') {
+    if (state.phase === 'between') Vault.next(state)
+    return Vault.rollChallenge(state, key)
+  }
+  return Vault.pick(state, move)
+}
+function load(raw) {
+  saved = raw
+  try {
+    const game = JSON.parse(raw)
+    if (
+      game &&
+      (challenge
+        ? game.seed === challenge
+        : /^[gr][0-9a-z]{1,15}$/.test(game.seed)) &&
+      Array.isArray(game.moves) &&
+      game.moves.length <= 60
+    ) {
+      const state = Vault.fresh()
+      Vault.rollChallenge(state, game.seed)
+      if (
+        game.moves.every((move) => apply(state, game.seed, move)) &&
+        state.phase !== 'done'
+      ) {
+        s = state
+        seed = game.seed
+        moves = game.moves
+        return
+      }
+    }
+  } catch {}
+  s = Vault.fresh()
+  seed = challenge || newSeed()
+  moves = []
+  Vault.rollChallenge(s, seed)
+}
+function readSave() {
+  try {
+    return localStorage.getItem(saveKey)
+  } catch {
+    return saved
+  }
+}
+function refresh() {
+  if (s.phase === 'done') return false
+  const raw = readSave()
+  if (raw === saved) return false
+  load(raw)
+  draw()
+  return true
+}
+function play(move) {
+  // Never apply a click meant for stale dice after another tab has advanced.
+  if (refresh() || !apply(s, seed, move)) return false
+  moves.push(move)
+  try {
+    const raw = s.phase === 'done' ? null : JSON.stringify({ seed, moves })
+    if (raw) localStorage.setItem(saveKey, raw)
+    else localStorage.removeItem(saveKey)
+    saved = raw
+  } catch {}
+  draw(move === 'roll')
+  return true
+}
+$('#mode').href = challenge ? location.pathname : '?run=today'
 $('#mode').textContent = challenge ? 'Random game' : 'Daily heist'
 if (challenge) {
   $('header p').textContent =
     (daily ? 'Daily heist · ' + challenge : 'Friend challenge') +
-    ' · Same dice for everyone'
+    ' · Five vaults, same dice for everyone'
 }
 const dice = [...document.querySelectorAll('#dice button')]
 const faces = [1, 2, 3, 4, 5, 6]
@@ -77,10 +153,15 @@ function showRisk() {
   const job = Vault.contract(s)
   const loss = s.cash + (job && job.expires ? 0 : Vault.bonus(s))
   $('#risk').textContent = risk + '% chance of losing ' + money(loss)
+  $('#odds').classList.toggle('high', count >= 4)
   $('.meter div').style.width = risk + '%'
   $('#upside').textContent =
     count === 5
-      ? 'Find ' + next[0] + ' to double your bag and escape!'
+      ? 'Roll a ' +
+        next[0] +
+        ' to sweep and bank at least ' +
+        money(2 * (s.cash + rewards[0]) + Vault.bonus(s)) +
+        '!'
       : 'Safe roll adds ' +
         money(Math.min(...rewards)) +
         ' to ' +
@@ -88,6 +169,9 @@ function showRisk() {
         '.'
 }
 function draw(toss = false) {
+  try {
+    best = Math.max(best, Number(localStorage.getItem(bestKey)) || 0)
+  } catch {}
   if (s.bank > best) {
     best = s.bank
     try {
@@ -101,12 +185,14 @@ function draw(toss = false) {
   const busted = s.busted
   $('#room').textContent = s.room + ' / 5'
   $('#banked').textContent = money(s.bank)
-  $('#best').textContent = money(best)
+  $('#recordLabel').textContent = target === null ? 'Best' : 'To beat'
+  $('#best').textContent = money(target ?? best)
+  $('#banked').classList.toggle('ahead', target !== null && s.bank > target)
   $('#bagLabel').textContent = done
     ? 'Final haul'
     : closed
-    ? 'Banked so far'
-    : 'In your bag'
+      ? 'Banked so far'
+      : 'In your bag'
   $('#cash').textContent = money(closed ? s.bank : s.cash)
   const job = Vault.contract(s)
   $('#job').hidden = closed || !job
@@ -119,7 +205,6 @@ function draw(toss = false) {
         (job.expires ? 'only if you bank now!' : 'when you bank')
       : job.goal + ' for +' + money(job.value)
   }
-  $('#mode').hidden = !done && (s.room !== 1 || !picking || !!s.used.length)
   $('#share').hidden = !done
   $('#share').textContent = 'Copy same-dice challenge'
   $('#copy').hidden = true
@@ -158,14 +243,35 @@ function draw(toss = false) {
       ? 'Five vaults complete. Can you beat your haul?'
       : 'Fresh dice next vault. Your bank stays safe.'
     : !s.used.length
-    ? 'The number you take turns red. Roll two reds later and you lose your bag.'
-    : s.used.length === 1
-    ? 'Only a ' +
-      s.used[0] +
-      ' and a ' +
-      s.used[0] +
-      ' together lose the bag. Your bank is safe.'
-    : 'Any two red dice lose the bag. Your bank is safe.'
+      ? 'The number you take turns red. Roll two reds later and you lose your bag.'
+      : s.used.length === 1
+        ? 'Only a ' +
+          s.used[0] +
+          ' and a ' +
+          s.used[0] +
+          ' together lose the bag. Your bank is safe.'
+        : 'Any two red dice lose the bag. Your bank is safe.'
+  if (target !== null) {
+    const lead = s.bank - target
+    if (done) {
+      $('#hint').textContent =
+        lead > 0
+          ? 'You won by ' + money(lead) + '! Send your score back.'
+          : lead === 0
+            ? 'A tie! Try the same dice to break it.'
+            : money(-lead) + ' short of a tie. Try the same dice again.'
+    } else if (lead > 0) {
+      $('#hint').textContent =
+        'Target beaten! You’re ahead by ' + money(lead) + '.'
+    } else if (ready && lead + s.cash + Vault.bonus(s) > 0) {
+      $('#hint').textContent = 'Bank now to beat the target.'
+    } else if (closed) {
+      $('#hint').textContent =
+        lead === 0
+          ? 'Tied! Bank any amount to take the lead.'
+          : 'Bank more than ' + money(-lead) + ' to take the lead.'
+    }
+  }
   $('#actions').hidden = picking
   $('#roll').disabled = picking
   $('#roll').innerHTML = done
@@ -173,8 +279,14 @@ function draw(toss = false) {
       ? 'Retry same dice'
       : 'Play again'
     : closed
-    ? 'Next vault →'
-    : 'Roll again<small>×' + (s.used.length + 1) + ' payout</small>'
+      ? 'Next vault →'
+      : 'Roll again<small>' +
+        (job && job.met && job.expires
+          ? 'Give up ' + money(job.value) + ' bonus'
+          : s.used.length === 5
+            ? 'Go for the sweep'
+            : '×' + (s.used.length + 1) + ' payout') +
+        '</small>'
   $('#bank').hidden = $('#bank').disabled = !ready
   $('#bank').innerHTML =
     'Keep ' + money(s.cash + Vault.bonus(s)) + '<small>Bank and leave</small>'
@@ -198,25 +310,21 @@ dice.forEach((b, i) => {
       } catch {}
     }
     const n = s.dice[i]
-    if (!Vault.pick(s, n)) return
-    draw()
+    if (!play(n)) return
     pulse($('#cash'))
     pulse($('#locks').children[n - 1])
   }
 })
 $('#roll').onclick = () => {
   if (s.phase === 'done') {
-    s = Vault.fresh()
-    seed = challenge || newSeed()
+    load(readSave())
+    draw(true)
+    return
   }
-  if (s.phase === 'between') Vault.next(s)
-  if (Vault.rollChallenge(s, seed)) draw(true)
+  play('roll')
 }
 $('#bank').onclick = () => {
-  if (Vault.bank(s)) {
-    draw()
-    pulse($('#banked'))
-  }
+  if (play('bank')) pulse($('#banked'))
 }
 $('#help').onclick = () => $('dialog').showModal()
 document.addEventListener('keydown', (e) => {
@@ -232,6 +340,7 @@ document.addEventListener('keydown', (e) => {
 $('#share').onclick = async () => {
   const url = new URL(location.pathname, location.href)
   url.searchParams.set('run', seed)
+  url.searchParams.set('beat', s.bank)
   const text =
     'I banked ' +
     money(s.bank) +
@@ -248,5 +357,7 @@ $('#share').onclick = async () => {
     box.select()
   }
 }
-Vault.rollChallenge(s, seed)
-draw(true)
+load(readSave())
+draw(!moves.length)
+window.addEventListener('pageshow', refresh)
+window.addEventListener('storage', refresh)
