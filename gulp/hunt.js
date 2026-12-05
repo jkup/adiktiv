@@ -113,6 +113,27 @@ const Hunt = (() => {
     ]
     s.mines = []
   }
+  // A straight shot eats the first crown, then overshoots the horizontal
+  // school. The junction remains a useful rewind point with any first perk.
+  function rewindReef(s) {
+    const k = s.player.k
+    s.player = { x: 112, y: 555, k, r: radius(k) + 4 }
+    s.fish = [
+      fish(0, 112, 470),
+      fish(k, 112, 390, true),
+      fish(0, 112, 310),
+      fish(k, 195, 310),
+      fish(0, 270, 310),
+      fish(k, 350, 310, true),
+      fish(0, 48, 184),
+      fish(k, 214, 102),
+      fish(0, 344, 184),
+      fish(k, 265, 493),
+      fish(Math.min(k + 2, 9), 320, 572),
+      fish(Math.min(k + 2, 9), 255, 210),
+    ]
+    s.mines = [{ x: 112, y: 106, r: 19 }]
+  }
   function populate(s, attempt) {
     const rand = rng(s.seed + ':reef:' + s.level + ':' + attempt)
     const { level } = s,
@@ -403,7 +424,8 @@ const Hunt = (() => {
       (s.perks[s.perks.length - 1] === 'ammo' ? 2 : 0)
     s.portals = []
     s.exit = -1
-    if (s.level === 1 && !s.daily) opening(s)
+    if (s.guided && s.level === 1) opening(s)
+    else if (s.guided && s.level === 2) rewindReef(s)
     else {
       // Limit generation cost even on low-power phones. The rescue layout has
       // a clear straight shot through all targets.
@@ -436,10 +458,11 @@ const Hunt = (() => {
     }
     s.crowns = s.fish.filter((f) => f.crown).length
   }
-  function create(seed, emit = noop, savedState, daily = false) {
+  function create(seed, emit = noop, savedState, daily = false, guided = true) {
     const s = savedState || {
       seed,
       daily,
+      guided: guided && !daily,
       level: 1,
       score: 0,
       perks: [],
@@ -447,6 +470,8 @@ const Hunt = (() => {
       growth: 0,
       bestCombo: 0,
     }
+    // Old free dives always used the fixed first reef and random second reef.
+    if (s.guided === undefined) s.guided = !s.daily && s.level === 1
     if (!savedState) setup(s)
     if (!s.portals) {
       s.portals = []

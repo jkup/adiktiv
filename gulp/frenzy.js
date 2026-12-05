@@ -36,6 +36,7 @@ let mode = get('mode', 'free'),
   held = null,
   bending = false,
   prior = false,
+  prompted = false,
   wait = 0,
   time = 0,
   dirty = true,
@@ -96,11 +97,11 @@ const crowns = () => s.fish.filter((f) => f.crown).length
 const remaining = () =>
   crowns() + (crowns() === 1 ? ' crown left' : ' crowns left')
 function persist() {
-  put('run.' + mode, { s, angle, bending, tape: tape.save() })
+  put('run.' + mode, { s, angle, bending, prompted, tape: tape.save() })
   put('log', stats)
   put('mode', mode)
 }
-function load(restart = false, seed) {
+function load(restart = false, seed, guided = !stats.lessonsCleared) {
   const old = restart ? null : get('run.' + mode, null)
   world = Hunt.create(
     seed ??
@@ -109,11 +110,13 @@ function load(restart = false, seed) {
     eventFX,
     old?.s,
     daily(),
+    guided,
   )
   tape.restore(old?.tape)
   s = world.s
   angle = old?.angle ?? -Math.PI / 2
   bending = old?.bending ?? false
+  prompted = old?.prompted ?? bending
   held = null
   wait = until = 0
   dirty = true
@@ -149,6 +152,8 @@ function eventFX(type, e = {}) {
     until = 0
     stats.level = Math.max(stats.level, s.level)
     if (s.portals?.length) say('Purple portals carry you straight through', 4)
+    else if (s.guided && s.level === 2)
+      say('Shoot up past the crown, then rewind', 4)
     else if (s.level === 2) say('Avoid the spikes · Locks open as you grow', 4)
   }
   if (type === 'clear') {
@@ -157,6 +162,7 @@ function eventFX(type, e = {}) {
     s.results.push(shots)
     if (shots === 1) stats.aces = (stats.aces || 0) + 1
     if (daily() && s.level === 5) stats.dailyWins = (stats.dailyWins || 0) + 1
+    if (s.guided && s.level === 2) stats.lessonsCleared = true
     stats.clears++
     say('Reef cleared!  +' + e.bonus + ' bonus')
     wait = 1.05
@@ -194,7 +200,16 @@ function cancelBend() {
 $('#cancel').onclick = cancelBend
 $('#bend').onclick = fire
 $('#scrub input').oninput = (e) => {
-  seek(+e.target.value)
+  const value = +e.target.value
+  const mark = tape.junction()
+  // A forgiving touch target, without trapping single-step keyboard input.
+  const snap =
+    mark >= 0 && Math.abs(value - mark) <= 4 && Math.abs(value - tape.index) > 1
+  seek(snap ? mark : value)
+  if (mark >= 0 && Math.abs(tape.index - mark) <= 5) {
+    const target = s.fish.find((f) => f.crown)
+    if (target) angle = Math.atan2(target.y - s.player.y, target.x - s.player.x)
+  }
   persist()
 }
 function soundUI() {
@@ -251,6 +266,14 @@ function ui() {
   const slider = $('#scrub input')
   slider.max = Math.max(0, tape.max)
   slider.value = tape.index
+  const mark = bending || !moving ? tape.junction() : -1
+  const marker = $('#timeline i')
+  marker.hidden = mark < 0
+  if (mark >= 0) {
+    const fraction = mark / Math.max(1, tape.max)
+    marker.style.left =
+      'calc(' + fraction * 100 + '% + ' + (8 - fraction * 16) + 'px)'
+  }
   button.textContent = !s.turn
     ? 'Time bend used'
     : moving
@@ -259,21 +282,36 @@ function ui() {
         ? 'Rewind last shot'
         : 'Time bend · 1 per reef'
   button.className = !s.turn ? 'spent' : moving || tape.max >= 0 ? 'live' : ''
-  $('#tip').textContent = bending
-    ? 'Slide to rewind · Aim and release to bend'
-    : time < until
-      ? tip
-      : moving && s.turn
-        ? 'Press to turn now or rewind after the shot'
-        : moving
-          ? 'Keep eating to grow!'
-          : !daily() && s.level === 1 && s.shots === s.shotsMax
-            ? 'Shoot up through three jellies to grow'
-            : (k === 9
-                ? 'Whale! Eat anything'
-                : 'Eat ' + (3 - s.growth) + ' to grow') +
-              ' · ' +
-              remaining()
+  $('#tip').textContent = guidance(mark, moving)
+}
+function guidance(mark, moving) {
+  if (bending) {
+    if (mark >= 0)
+      return Math.abs(tape.index - mark) <= 5
+        ? 'Aim at the crown or press Go!'
+        : 'Slide to the gold mark to turn at the school'
+    if (prompted && s.level === 1 && crowns() === 1)
+      return 'Aim at the last crown or press Go!'
+    return 'Slide to rewind · Aim and release to bend'
+  }
+  if (mark >= 0 && s.phase === 'aim')
+    return 'Missed the turn? Rewind to keep your combo'
+  if (time < until) return tip
+  if (moving)
+    return s.turn
+      ? 'Press to turn now or rewind after the shot'
+      : 'Keep eating to grow!'
+  if (s.guided && s.shots === s.shotsMax) {
+    if (s.level === 1) return 'Shoot up through three jellies to grow'
+    if (s.level === 2) return 'Shoot up past the crown, then rewind'
+  }
+  return (
+    (s.player.k === 9
+      ? 'Whale! Eat anything'
+      : 'Eat ' + (3 - s.growth) + ' to grow') +
+    ' · ' +
+    remaining()
+  )
 }
 const symbols = {
   range: '➜',
@@ -331,7 +369,7 @@ function panel(kind) {
       ' · One-shot clears ' +
       s.results.filter((n) => n === 1).length
     action('Copy result', copyResult, 'primary')
-    action('Beat your score', () => load(true, s.seed))
+    action('Beat your score', () => load(true, s.seed, s.guided))
     action('Free dive', switchMode)
   } else if (kind === 'pick') {
     title.textContent =
@@ -385,7 +423,7 @@ function panel(kind) {
       'Retry this dive',
       () => {
         bankScore(s.score)
-        load(true, s.seed)
+        load(true, s.seed, s.guided)
       },
       tape.max >= 0 ? '' : 'primary',
     )
@@ -447,8 +485,14 @@ function panel(kind) {
     title.textContent = 'End this dive?'
     copy.textContent = 'Your records will stay in the dive log.'
     action('Keep playing', closePanel, 'primary')
-    action('Retry this dive', () => load(true, s.seed))
-    if (!daily()) action('New reefs', () => load(true))
+    action('Retry this dive', () => load(true, s.seed, s.guided))
+    if (!daily()) {
+      action('New reefs', () => load(true))
+      action('Replay the two lessons', () => {
+        stats.turnsAtLesson = stats.turns
+        load(true, fresh(), true)
+      })
+    }
   } else {
     title.textContent = daily() ? 'Daily reef · ' + today : 'Free dive'
     copy.textContent = daily()
@@ -548,6 +592,7 @@ function fire() {
   if (s.phase === 'aim') {
     bankScore(s.score)
     tape.clear()
+    prompted = false
     if (world.launch(angle)) {
       tape.record(s)
       Juice.event('launch', s.player)
@@ -589,7 +634,7 @@ board.onpointermove = (e) => {
     e.pointerId === held ||
     (held === null &&
       e.pointerType === 'mouse' &&
-      (s.phase === 'aim' || bending))
+      (s.phase === 'aim' || (bending && !(s.guided && s.level <= 2))))
   )
     point(e)
 }
@@ -849,7 +894,15 @@ function draw(dt) {
   Juice.draw(c, dt, p, moving, reduced)
   if (s.phase === 'moving' && s.combo > 1)
     label('×' + s.combo + ' chain', W / 2, 32, 22, '#ffe069')
-  if (bending) label('Time frozen · Aim again', W / 2, H - 22, 18, '#90ffdf')
+  if (bending) {
+    const mark = tape.junction()
+    if (mark >= 0 && Math.abs(tape.index - mark) > 5) {
+      const target = tape.frames[mark].player
+      ring(target.x, target.y, 29, '#ffdb5822', '#ffdb58', 3)
+      label('Turn here', target.x, target.y + 54, 18, '#ffdb58')
+    }
+    label('Time frozen · Aim again', W / 2, H - 22, 18, '#90ffdf')
+  }
 }
 const themes = [
   '#078ca2',
@@ -882,15 +935,15 @@ function frame(now) {
         acc--
         // Teach the signature move at the instant the first crown is eaten.
         if (
-          !daily() &&
+          s.guided &&
           s.level === 1 &&
           s.turn &&
           s.phase === 'moving' &&
           crowns() === 1 &&
-          !learned
+          !prompted &&
+          stats.turns === (stats.turnsAtLesson || 0)
         ) {
-          put('timeBendTutorial', true)
-          learned = true
+          prompted = true
           bending = true
           dirty = true
           const f = s.fish.find((f) => f.crown)
@@ -916,7 +969,6 @@ function frame(now) {
   redraw = false
   requestAnimationFrame(frame)
 }
-let learned = get('timeBendTutorial', false)
 
 window.addEventListener('resize', resize)
 resize()

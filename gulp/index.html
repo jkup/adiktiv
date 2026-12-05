@@ -82,12 +82,11 @@
         <button id="turn"></button>
         <div id="scrub" hidden>
           <button id="cancel">Cancel</button
-          ><input
-            type="range"
-            min="0"
-            step="1"
-            aria-label="Rewind shot"
-          /><button id="bend">Go!</button>
+          ><span id="timeline"
+            ><input type="range" min="0" step="1" aria-label="Rewind shot" /><i
+              hidden
+            ></i></span
+          ><button id="bend">Go!</button>
         </div>
         <div id="tip" role="status"></div>
       </div>

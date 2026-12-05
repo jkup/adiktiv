@@ -25,6 +25,32 @@ function makeRewind(engine) {
     index = Math.min(frames.length - 1, Math.max(0, Math.round(i)))
     return copy(frames[index])
   }
+  // Only mark the lesson junction when the player actually swam through
+  // it and collected the first crown. A different shot can still rewind freely.
+  function junction() {
+    const start = frames[0]
+    if (
+      !start?.guided ||
+      start.level !== 2 ||
+      start.shots !== start.shotsMax - 1
+    )
+      return -1
+    let best = -1,
+      distance = 32
+    for (let i = 0; i < frames.length; i++) {
+      const f = frames[i]
+      const d = Math.hypot(f.player.x - 112, f.player.y - 310)
+      if (
+        d >= distance ||
+        f.phase !== 'moving' ||
+        f.fish.some((a) => a.crown && a.x === 112)
+      )
+        continue
+      distance = d
+      best = i
+    }
+    return best
+  }
   function save() {
     return frames.length
       ? { start: frames[0], length: frames.length, index }
@@ -45,6 +71,7 @@ function makeRewind(engine) {
     clear,
     record,
     seek,
+    junction,
     save,
     restore,
     get frames() {
