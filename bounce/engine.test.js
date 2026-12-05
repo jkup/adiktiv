@@ -61,7 +61,8 @@ for (const tilt of [false, true]) {
   if (tilt) game.pad(248, 440, 106, -60)
   else game.pad(301, 410)
   const before = JSON.stringify({ s, events })
-  const dots = game.preview()
+  const { dots, points } = game.preview()
+  assert.equal(points, tilt ? 100 : 0)
   assert.equal(JSON.stringify({ s, events }), before)
   assert.equal(
     dots.some((p) => Math.hypot(p.x - s.hoop.x, p.y - s.hoop.y) < 40),
@@ -101,3 +102,27 @@ k.step()
 assert.equal(k.s.streak, 0)
 assert.equal(k.s.bestStreak, 2)
 console.log('Ink Bounce hoop, trajectory, wall shot and streak checks passed')
+
+// A grazing shot can score between drawn dots. A wall rebound earns
+// a different bonus. Both previews must match the actual scoring tick.
+for (const [x, y, tilt, expected, banked] of [
+  [170, 335, -70, 100, false],
+  [194, 365, 70, 160, true],
+]) {
+  const game = Ink.create(() => 0.45)
+  game.pad(200, 400)
+  advance(game, () => game.s.hoop !== null)
+  game.pad(x, y, 106, tilt)
+  const preview = game.preview()
+  assert.equal(preview.points, expected)
+  assert.equal(preview.banked, banked)
+  if (!banked) {
+    const hoop = game.s.hoop
+    assert(
+      !preview.dots.some((p) => Math.hypot(p.x - hoop.x, p.y - hoop.y) <= 40),
+    )
+  }
+  advance(game, () => game.s.tricks === 1)
+  assert.equal(game.s.trickPoints, preview.points)
+  assert.equal(game.s.banks, Number(preview.banked))
+}

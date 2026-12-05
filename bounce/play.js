@@ -122,10 +122,15 @@ function panel() {
       ' points'
     : 'Draw a slope to hit pink hoops.'
   $('#chain').textContent = s.tricks
-    ? 'Best chain ' + s.bestStreak + ' · Wall shots ' + s.banks
+    ? 'Best chain ' +
+      s.bestStreak +
+      (s.banks
+        ? ' · Wall shots ' + s.banks
+        : ' · Bank off a wall for bonus points!')
     : 'Chain hoops for up to 3× points.'
   $('#share').hidden = !over || game.score() === 0
-  $('#share').textContent = 'Challenge a friend'
+  $('#share').textContent =
+    challenge && game.score() > target ? 'Challenge back' : 'Challenge a friend'
   $('#link').hidden = true
   if (over && challenge) {
     $('h2').textContent =
@@ -251,6 +256,7 @@ document.addEventListener('keydown', (e) => {
     return
   }
   if (paused || s.phase === 'over') return
+  if (e.code === 'Space' && e.target.matches?.('button, input, a')) return
   if (e.code.startsWith('Arrow') || e.code === 'Space') {
     e.preventDefault()
     unlock()
@@ -282,6 +288,7 @@ function resize() {
   canvas.height = 620 * k
   c.setTransform(k, 0, 0, k, 0, 0)
   c.lineCap = c.lineJoin = 'round'
+  if (s) draw()
 }
 window.addEventListener('resize', resize)
 function paint(f, b, w = 3) {
@@ -408,7 +415,7 @@ function spring(p) {
   line(x - w * 0.32, y - h * 0.32, x + w * 0.32, y + h * 0.32, sun, 8)
   c.restore()
 }
-function hoop() {
+function hoop(preview) {
   const { x } = s.hoop,
     y = s.hoop.y - s.cam
   const pulse = reduced ? 0 : 2 * Math.sin(s.time * 6)
@@ -418,15 +425,23 @@ function hoop() {
   oval(x, y, 34 + pulse, 34 + pulse, null, paper, 5)
   c.setLineDash([])
   const mult = Math.min(3, s.streak + 1)
-  label(mult > 1 ? mult + '×' : '+60', x, y + 6, 17, paper)
+  const reward = preview?.points
+    ? '+' + preview.points
+    : mult > 1
+      ? mult + '×'
+      : '+60'
+  label(reward, x, y + 6, 17, preview?.points ? '#65ffac' : paper)
 }
-function guide() {
-  const dots = game.preview()
-  const hit =
-    s.hoop && dots.some((p) => Math.hypot(p.x - s.hoop.x, p.y - s.hoop.y) <= 40)
+function guide({ dots, points, banked }) {
+  const hit = points > 0
   for (const p of dots)
     oval(p.x, p.y - s.cam, 4, 4, hit ? '#65ffac' : paper, ink, 1.8)
-  if (hit) oval(s.hoop.x, s.hoop.y - s.cam, 43, 43, null, '#65ffac', 4)
+  if (hit) {
+    const x = s.hoop.x,
+      y = s.hoop.y - s.cam
+    oval(x, y, 43, 43, null, '#65ffac', 4)
+    if (banked) label('BANK!', x, y + 66, 18, '#65ffac')
+  }
 }
 function draw() {
   const g = c.createLinearGradient(0, 0, 0, 620)
@@ -453,9 +468,10 @@ function draw() {
       b = trail[i]
     line(a.x, a.y - s.cam, b.x, b.y - s.cam, s.rocket ? sun : paper, i * 1.2)
   }
-  if (s.hoop) hoop()
+  const preview = s.pad && game.preview()
+  if (s.hoop) hoop(preview)
   if (s.pad) {
-    guide()
+    guide(preview)
     spring(s.pad)
   } else if (
     s.hoop &&
@@ -555,8 +571,8 @@ function frame(now) {
       p.life -= delta
     }
     fx = fx.filter((p) => p.life > 0)
+    draw()
   }
-  draw()
   requestAnimationFrame(frame)
 }
 resize()

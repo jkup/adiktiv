@@ -80,11 +80,24 @@ const Ink = (() => {
         y: s.y - 108,
       }
     }
+    function throughHoop(b) {
+      return (
+        b.hoop && b.vy < 0 && Math.hypot(b.x - b.hoop.x, b.y - b.hoop.y) <= 40
+      )
+    }
+    function trickValue(b) {
+      return (
+        (60 + (b.tilted ? 40 : 0) + (b.banked ? 60 : 0)) *
+        Math.min(3, b.streak + 1)
+      )
+    }
     // The dotted aiming guide runs the same collisions as the real shot.
     function preview() {
-      if (!s.pad) return []
+      const result = { dots: [], points: 0, banked: false }
+      if (!s.pad) return result
       const b = { ...s, pad: { ...s.pad } }
-      const dots = []
+      // A hoop seen on the way up will be replaced at the apex before this pad hits.
+      if (s.vy < 0) b.hoop = null
       let risingFrames = 0
       for (let i = 0; i < 280; i++) {
         move(b, false)
@@ -93,9 +106,15 @@ const Ink = (() => {
           continue
         }
         if (b.vy >= 0 || b.y < s.cam) break
-        if (risingFrames++ % 4 === 0) dots.push({ x: b.x, y: b.y })
+        // Check every tick, even between dots. Lock in the first hit so
+        // bouncing off a wall after the hoop never counts as a bank shot.
+        if (!result.points && throughHoop(b)) {
+          result.points = trickValue(b)
+          result.banked = b.banked
+        }
+        if (risingFrames++ % 4 === 0) result.dots.push({ x: b.x, y: b.y })
       }
-      return dots
+      return result
     }
     function move(b, live) {
       const ox = b.x,
@@ -154,15 +173,13 @@ const Ink = (() => {
       if (rising && s.vy >= 0) offerHoop()
       const hoop = s.hoop
       // Rockets attract stars, but a hoop always requires an actual hit.
-      if (hoop && s.vy < 0 && Math.hypot(s.x - hoop.x, s.y - hoop.y) <= 40) {
+      if (throughHoop(s)) {
+        const points = trickValue(s)
         s.hoop = null
         s.tricks++
         s.streak++
         s.bestStreak = Math.max(s.bestStreak, s.streak)
         if (s.banked) s.banks++
-        const points =
-          (60 + (s.tilted ? 40 : 0) + (s.banked ? 60 : 0)) *
-          Math.min(3, s.streak)
         s.trickPoints += points
         emit('trick', { ...hoop, points, banked: s.banked, tilted: s.tilted })
       }
