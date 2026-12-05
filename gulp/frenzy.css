@@ -378,3 +378,55 @@ dialog:has(.trail) #buttons {
   position: sticky;
   bottom: 0;
 }
+.hud small {
+  display: block;
+  font-size: 12px;
+  color: #d7faff;
+}
+.goal {
+  text-align: center;
+}
+#crowns {
+  justify-content: center;
+}
+.supply {
+  text-align: right;
+}
+#mobileMode,
+.hud #growTip {
+  display: none;
+}
+@media (max-width: 850px), (max-aspect-ratio: 11/10) {
+  .hud #growTip {
+    display: block;
+  }
+  #mobileMode {
+    display: block;
+    padding: 4px 10px;
+    margin-top: 2px;
+    font-size: 12px;
+  }
+  .hud small {
+    font-size: 11px;
+  }
+  main {
+    --w: min(
+      calc(100vw - 18px),
+      calc((100svh - 211px - env(safe-area-inset-bottom)) * 0.672),
+      490px
+    );
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  main {
+    --w: min(40vw, calc((100svh - 22px) * 0.672));
+  }
+  .goal {
+    order: 3;
+    flex-basis: 100%;
+  }
+  #mobileMode,
+  .hud #growTip {
+    display: none;
+  }
+}

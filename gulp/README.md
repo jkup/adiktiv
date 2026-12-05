@@ -12,7 +12,9 @@ Aim straight up through the three pink jellies. You grow into a puffer before re
 - Avoid red spikes. Purple portals preserve your direction. The dotted guide follows the actual simulation, including growth, banks and portals.
 - Pick a power between reefs. Reach whale for a bonus and one full reef at maximum size before starting the food chain again.
 
-**Free dive** continues until you run out of shots. **Daily reef** is a five-reef score challenge with a shared UTC date seed and unlimited retries. Your growth and power choices can change later layouts. The menu switches modes and opens the dive log, where you can equip earned swim trails. Runs and records stay in browser storage. Copying a result never posts it.
+On the second practice reef, shoot straight up. After passing the first crown, rewind to the gold mark and turn right through the school. Clearing this reef unlocks varied openings for new free dives. Retry keeps the same layout. To revisit the lessons, open the menu and choose Restart, then Replay the two lessons.
+
+**Free dive** continues until you run out of shots. **Daily reef** is a five-reef score challenge with a shared UTC date seed and unlimited retries. Your growth and power choices can change later layouts. The menu switches modes and opens the dive log, where you can equip earned swim trails. Runs and records stay in browser storage. Copy challenge in the menu copies your score and a playable link. Shared free dives have separate saves. Daily links retain their original date. Copying a result never posts it.
 
 Keyboard controls are left/right to aim, Shift for finer movement, Space to launch or freeze, R to rewind or cancel, and P to pause. Use the arrow keys on the rewind slider for precise timing.
 

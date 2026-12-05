@@ -44,6 +44,8 @@ let mode = get('mode', 'free'),
   until = 0,
   screen = ''
 if (mode !== 'free' && mode !== today) mode = today
+let linked = Hunt.challenge(location.search, today)
+if (linked) mode = linked.mode
 // Cosmetic rewards give long runs and short precision shots separate goals.
 const trails = [
   ['foam', 'Sea foam', 'Your original bubble trail', '#9afaff', () => true],
@@ -91,7 +93,9 @@ function unlockTrails() {
   }
 }
 const tape = makeRewind(Hunt)
-const daily = () => mode !== 'free'
+const shared = () => mode.startsWith('shared.')
+const daily = () => mode !== 'free' && !shared()
+const otherMode = () => (mode === 'free' ? 'Daily reef' : 'Free dive')
 const best = () => get('best.' + mode, 0)
 const crowns = () => s.fish.filter((f) => f.crown).length
 const remaining = () =>
@@ -99,18 +103,19 @@ const remaining = () =>
 function persist() {
   put('run.' + mode, { s, angle, bending, prompted, tape: tape.save() })
   put('log', stats)
-  put('mode', mode)
+  if (!linked) put('mode', mode)
 }
 function load(restart = false, seed, guided = !stats.lessonsCleared) {
   const old = restart ? null : get('run.' + mode, null)
   world = Hunt.create(
     seed ??
       old?.s.seed ??
+      linked?.seed ??
       (daily() ? Number(today.replaceAll('-', '')) : fresh()),
     eventFX,
     old?.s,
     daily(),
-    guided,
+    linked?.guided ?? guided,
   )
   tape.restore(old?.tape)
   s = world.s
@@ -234,7 +239,11 @@ function ui() {
     : 'Reef ' + s.level
   $('#shots').textContent = s.shots + ' shot' + (s.shots === 1 ? '' : 's')
   $('#shots').style.color = s.shots <= 1 ? '#ffe180' : ''
-  $('.daily').textContent = daily() ? 'Free dive' : 'Daily reef'
+  $('.daily').textContent = $('#mobileMode').textContent = otherMode()
+  $('#growTip').textContent =
+    s.player.k === 9 ? 'Eat anything' : 3 - s.growth + ' bites to grow'
+  if (s.growth === 2 && s.player.k !== 9)
+    $('#growTip').textContent = '1 bite to grow'
   const row = $('#crowns')
   row.replaceChildren()
   row.setAttribute('aria-label', remaining())
@@ -341,7 +350,11 @@ function action(label, fn, style = '') {
 }
 function switchMode() {
   persist()
-  mode = daily() ? 'free' : today
+  mode = mode === 'free' ? today : 'free'
+  if (linked) {
+    linked = null
+    history.replaceState(null, '', location.pathname)
+  }
   load()
 }
 function panel(kind) {
@@ -361,7 +374,7 @@ function panel(kind) {
       '<div class="record">' +
       s.score.toLocaleString() +
       '</div>' +
-      today +
+      mode +
       ' · All five reefs<p>Shots per reef<br>' +
       s.results.join('  ·  ') +
       '</p>Best chain ' +
@@ -404,6 +417,8 @@ function panel(kind) {
         perks[id].description +
         '</small></span>'
     }
+    if (s.shots === s.shotsMax - 1)
+      action('Challenge a friend · Copy link', copyResult)
   } else if (kind === 'over') {
     title.textContent = tape.max >= 0 ? 'One last bend!' : 'Out of shots!'
     copy.innerHTML =
@@ -427,9 +442,9 @@ function panel(kind) {
       },
       tape.max >= 0 ? '' : 'primary',
     )
-    if (!daily()) action('New reefs', () => load(true))
+    if (mode === 'free') action('New reefs', () => load(true))
     action('Copy result', copyResult)
-    action(daily() ? 'Free dive' : 'Daily reef', switchMode)
+    action(otherMode(), switchMode)
     action('Dive log', () => panel('log'))
   } else if (kind === 'help') {
     title.textContent = 'Eat the crowned fish'
@@ -486,7 +501,7 @@ function panel(kind) {
     copy.textContent = 'Your records will stay in the dive log.'
     action('Keep playing', closePanel, 'primary')
     action('Retry this dive', () => load(true, s.seed, s.guided))
-    if (!daily()) {
+    if (mode === 'free') {
       action('New reefs', () => load(true))
       action('Replay the two lessons', () => {
         stats.turnsAtLesson = stats.turns
@@ -494,7 +509,11 @@ function panel(kind) {
       })
     }
   } else {
-    title.textContent = daily() ? 'Daily reef · ' + today : 'Free dive'
+    title.textContent = daily()
+      ? 'Daily reef · ' + mode
+      : shared()
+        ? 'Shared dive'
+        : 'Free dive'
     copy.textContent = daily()
       ? 'Five reefs, one shared daily seed. Your growth and powers shape the route. Retry as often as you like.'
       : 'Your dive is saved when you switch modes.'
@@ -511,7 +530,8 @@ function panel(kind) {
           '</p>',
       )
     action('Resume', closePanel, 'primary')
-    action(daily() ? 'Free dive' : 'Play daily reef', switchMode)
+    action(otherMode(), switchMode)
+    action('Copy challenge', copyResult)
     action('Dive log', () => panel('log'))
     action('How to play', () => panel('help'))
     action('Restart', () => panel('restart'))
@@ -530,10 +550,12 @@ function panel(kind) {
   dialog.scrollTop = 0
   $('#buttons button')?.focus({ preventScroll: true })
 }
-async function copyResult() {
+async function copyResult(event) {
+  const button = event.currentTarget
+  const link = new URL(Hunt.challengeQuery(s, mode), location.href).href
   const text =
     'Gulp! Frenzy · ' +
-    (daily() ? today : 'Free dive') +
+    (daily() ? mode : 'Free dive') +
     ' · ' +
     s.score.toLocaleString() +
     ' points · Reef ' +
@@ -545,13 +567,16 @@ async function copyResult() {
       ? ' · ' +
         (s.results?.length || 0) +
         '/5 cleared · Shots ' +
-        (s.results || []).join('/')
-      : '')
+        ((s.results || []).join('/') || '–')
+      : '') +
+    '\nPlay the same dive · ' +
+    link
   try {
     await navigator.clipboard.writeText(text)
-    $('#copy').textContent = 'Result copied!'
+    button.textContent = 'Copied with play link!'
   } catch {
-    const input = document.createElement('input')
+    const input = $('#copy input') || document.createElement('input')
+    input.setAttribute('aria-label', 'Copy this challenge')
     input.value = text
     $('#copy').append(input)
     input.select()
@@ -569,8 +594,8 @@ function open(kind) {
 $('#help').onclick = () => open('help')
 $('#pause').onclick = () => open('menu')
 $('#log').onclick = () => open('log')
-$('.daily').onclick = () => {
-  if (!wait) switchMode()
+$('.daily').onclick = $('#mobileMode').onclick = () => {
+  if (!wait && held === null) switchMode()
 }
 $('#sound').onclick = () => {
   sound = !sound

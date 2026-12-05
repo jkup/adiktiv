@@ -186,3 +186,33 @@ test('Lookahead clears 15 reefs across seeds without redirects', () => {
     }
   }
 })
+test('Shared links reproduce free, guided and archived daily dives without using the free save', () => {
+  for (const [daily, guided] of [
+    [false, false],
+    [false, true],
+    [true, false],
+  ]) {
+    const original = Hunt.create(
+      20261205,
+      undefined,
+      undefined,
+      daily,
+      guided,
+    ).s
+    const query = Hunt.challengeQuery(original, daily ? '2026-12-05' : 'free')
+    const link = Hunt.challenge(query, '2026-12-06')
+    assert.notEqual(link.mode, 'free')
+    assert.deepEqual(
+      Hunt.create(link.seed, undefined, undefined, daily, link.guided).s,
+      original,
+    )
+  }
+  for (const invalid of [
+    '?daily=2026-02-30',
+    '?daily=2027-01-01',
+    '?dive=-3',
+    '?dive=Infinity',
+    '?dive=1.2',
+  ])
+    assert.equal(Hunt.challenge(invalid, '2026-12-06'), null)
+})

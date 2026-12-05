@@ -526,6 +526,27 @@ const Hunt = (() => {
     }
     return { s, launch, redirect, step, choose, preview }
   }
-  return { W, H, names, perks, create }
+  // Challenge URLs carry a layout, never a score or someone else's save.
+  function challenge(search, today) {
+    const params = new URLSearchParams(search)
+    const day = params.get('daily')
+    if (
+      /^\d{4}-\d{2}-\d{2}$/.test(day) &&
+      day <= today &&
+      Number.isFinite(Date.parse(day)) &&
+      new Date(day).toISOString().startsWith(day)
+    )
+      return { mode: day, seed: Number(day.replaceAll('-', '')), guided: false }
+    const seed = Number(params.get('dive'))
+    if (!Number.isSafeInteger(seed) || seed < 1 || seed > 2147483646)
+      return null
+    const guided = params.get('lessons') === '1'
+    return { mode: 'shared.' + seed + '.' + Number(guided), seed, guided }
+  }
+  function challengeQuery(s, mode) {
+    if (s.daily) return '?daily=' + mode
+    return '?dive=' + s.seed + (s.guided ? '&lessons=1' : '')
+  }
+  return { W, H, names, perks, create, challenge, challengeQuery }
 })()
 if (typeof module !== 'undefined') module.exports = Hunt
