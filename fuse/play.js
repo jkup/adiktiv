@@ -23,6 +23,7 @@ let board,
   taps,
   historyStack,
   focus,
+  guide,
   queue = [],
   wave,
   started,
@@ -56,13 +57,21 @@ function restart() {
   queue = []
   wave = null
   chain = 0
-  focus = level === 1 ? 12 : -1
+  guide = Circuit.lesson(level)?.guide ?? -1
+  focus = -1
   save('level', level)
   update()
 }
 function update(message) {
   const won = !board.some(Boolean) && !wave
   $('#level').textContent = String(level).padStart(2, '0')
+  const budget = taps + historyStack.length
+  $('#goal').textContent = won ? 'Every battery popped!' :
+    'Clear every battery in ' + budget + ' tap' + (budget === 1 ? '' : 's')
+  $('#lesson').textContent = won
+    ? 'Longest chain so far ×' + best
+    : Circuit.lesson(level)?.text ||
+      'Tap any battery to pop it. The number counts sparks needed to pop it in a chain.'
   $('#taps').textContent = taps
   $('#best').textContent = best
   $('#sound').textContent = sound ? 'Sound on' : 'Sound off'
@@ -75,18 +84,15 @@ function update(message) {
       ? 'Circuit cleared! Last chain ×' + chain
       : !taps
         ? 'Still live! Undo or try again.'
-        : level === 1
-          ? 'Tap the center to start a chain.'
-          : 'Clear all batteries in ' +
-            taps +
-            ' tap' +
-            (taps === 1 ? '' : 's') +
-            '.')
+        : guide >= 0
+          ? 'Follow the lightning bolt.'
+          : 'Aim along rows and columns.')
   draw()
 }
 function trigger(i) {
   if (!board[i] || !taps || wave) return
   historyStack.push({ board, taps, chain })
+  guide = -1
   taps--
   focus = -1
   chain = 0
@@ -167,7 +173,7 @@ function tile(i, n, hot) {
 }
 function draw(now = performance.now()) {
   cancelAnimationFrame(raf)
-  const duration = reduced ? 115 : Math.max(155, 255 - chain * 5)
+  const duration = level <= 3 ? 580 : level <= 8 ? 340 : Math.max(155, 255 - chain * 5)
   const t = Math.max(0, (now - started) / duration) || 0
   if (wave && t >= 1) {
     board = wave.after
@@ -176,7 +182,8 @@ function draw(now = performance.now()) {
   }
   c.setTransform(2, 0, 0, 2, 0, 0)
   c.clearRect(0, 0, 500, 500)
-  const targets = !wave && board[focus] ? Circuit.targets(board, focus) : []
+  const aim = board[focus] ? focus : guide
+  const targets = !wave && board[aim] ? Circuit.targets(board, aim) : []
   for (let i = 0; i < 25; i++) {
     const x = X(i),
       y = Y(i)
@@ -185,17 +192,17 @@ function draw(now = performance.now()) {
     rect(x - 11, y - 2, 22, 4, 2, '#373c41')
     rect(x - 2, y - 11, 4, 22, 2, '#373c41')
   }
-  for (const b of targets) bolt(focus, b, 1, false)
+  for (const b of targets) bolt(aim, b, 1, false)
   if (wave)
     for (const [a, b] of wave.beams)
       bolt(a, b, reduced ? 1 : Math.min(1, t * 1.5), true)
   board.forEach((n, i) => {
     if (!n || wave?.burst.includes(i)) return
-    tile(i, n, i === focus || targets.includes(i))
+    tile(i, n, i === aim || targets.includes(i))
   })
-  if (board[focus] && !wave) {
-    const x = X(focus),
-      y = Y(focus)
+  if (board[guide] && !wave) {
+    const x = X(guide),
+      y = Y(guide)
     c.strokeStyle = '#fffbd5'
     c.lineWidth = 6
     c.strokeRect(x - 46, y - 46, 92, 92)
@@ -279,7 +286,7 @@ canvas.onkeydown = (e) => {
   if (e.key in dirs) {
     e.preventDefault()
     const d = dirs[e.key]
-    if (!board[focus]) focus = board.findIndex(Boolean)
+    if (!board[focus]) focus = board[guide] ? guide : board.findIndex(Boolean)
     else
       for (let n = 1; n <= 25; n++) {
         const i = (focus + d * n + 125) % 25
@@ -292,12 +299,12 @@ canvas.onkeydown = (e) => {
   }
   if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault()
-    trigger(board[focus] ? focus : board.findIndex(Boolean))
+    trigger(board[focus] ? focus : board[guide] ? guide : board.findIndex(Boolean))
   }
 }
 canvas.onfocus = () => {
   if (!board[focus] && !wave) {
-    focus = board.findIndex(Boolean)
+    focus = board[guide] ? guide : board.findIndex(Boolean)
     draw()
   }
 }
@@ -318,13 +325,14 @@ $('#undo').onclick = () => {
   board = old.board
   taps = old.taps
   chain = old.chain
+  guide = historyStack.length ? -1 : Circuit.lesson(level)?.guide ?? -1
   focus = -1
   update()
 }
 $('#hint').onclick = () => {
   const path = Circuit.solve(board, taps)
   if (path) {
-    focus = path[0]
+    guide = focus = path[0]
     update('Try the battery marked with a bolt.')
   } else update('No clear from here. Undo a tap.')
 }

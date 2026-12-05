@@ -64,16 +64,38 @@ const Circuit = (() => {
     }
     return null
   }
+  // Each opening isolates one rule before the larger generated circuits.
+  const lessons = [
+    ['00000/00000/01110/00000/00000', 1, 12,
+      'Tap the middle battery. Its sparks will pop both 1s.'],
+    ['00100/00000/10201/00000/00100', 1, 12,
+      'Tap the 2. A tap pops any number. Sparks fly across gaps in straight lines.'],
+    ['00000/01010/00000/01020/00000', 1, 6,
+      'Tap the top left 1. Watch two sparks meet at the 2 and pop it together.'],
+    ['00000/10200/00000/01021/00000', 2, -1,
+      'Two separate rows, two taps. Which batteries need more than one spark?'],
+    ['00100/01010/10201/02020/00100', 2, -1,
+      'Set up a chain. A single spark turns a 2 into a 1 for your next tap.'],
+    ['00100/02120/11211/02120/00100', 1, -1,
+      'One tap, one big chain. Look for a battery that can start several sparks.'],
+    ['00100/02120/11311/02120/00100', 1, -1,
+      'A 3 needs three sparks or one direct tap. Can you clear the whole diamond?'],
+    ['01010/12021/00300/12021/01010', 2, -1,
+      'Sparks only travel up, down, left and right. Which battery is isolated?'],
+  ]
+  function lesson(n) {
+    const entry = lessons[n - 1]
+    return entry && { guide: entry[2], text: entry[3] }
+  }
   function level(n) {
-    if (n === 1)
-      return {
-        board: '0010001210111110121000100'.split('').map(Number),
-        taps: 1,
-      }
+    if (lesson(n)) {
+      const [layout, taps] = lessons[n - 1]
+      return { board: Array.from(layout.replace(/\//g, ''), Number), taps }
+    }
     let seed = Math.imul(n, 2654435761)
     const rand = () =>
       (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
-    const taps = n < 5 ? 2 : n < 12 ? 3 : 4
+    const taps = n < 12 ? 2 : n < 20 ? 3 : 4
     let best
     for (let attempt = 0; attempt < 22; attempt++) {
       const board = Array.from({ length: 25 }, () => {
@@ -95,6 +117,6 @@ const Circuit = (() => {
       }
     )
   }
-  return { size, targets, fire, solve, level }
+  return { size, targets, fire, solve, level, lesson }
 })()
 if (typeof module !== 'undefined') module.exports = Circuit

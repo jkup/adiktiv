@@ -181,3 +181,14 @@ footer {
     align-self: start;
   }
 }
+#goal {
+  color: #ffcd55;
+  font-size: clamp(17px, 2.5svh, 22px);
+  font-weight: 850;
+  margin-bottom: 4px;
+}
+#lesson {
+  margin: 0 auto 8px;
+  min-height: 2.7em;
+  text-wrap: balance;
+}
