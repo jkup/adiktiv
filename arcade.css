@@ -232,3 +232,19 @@ footer.wrap {
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
+#share {
+  margin-left: auto;
+  border: 1px solid #50525c;
+  color: #faf9f5;
+  background: transparent;
+  font-size: 14px;
+  padding: 10px 15px;
+}
+#share:hover {
+  border-color: var(--lime);
+}
+@media (max-width: 380px) {
+  .heading { gap: 8px; }
+  .heading span { font-size: 10px; padding: 4px 6px; }
+  #share { font-size: 12px; padding: 10px; }
+}

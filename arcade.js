@@ -114,3 +114,26 @@ function refreshRecords() {
 }
 window.addEventListener('pageshow', refreshRecords)
 window.addEventListener('storage', refreshRecords)
+
+const share = document.querySelector('#share')
+share.hidden = !(navigator.share || navigator.clipboard?.writeText)
+let restoreLabel
+share.onclick = async () => {
+  const url = new URL('./', location.href).href
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: document.title, url })
+      return
+    } catch (err) {
+      if (err.name === 'AbortError') return
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url)
+    share.textContent = 'Link copied!'
+    clearTimeout(restoreLabel)
+    restoreLabel = setTimeout(() => { share.textContent = 'Share arcade' }, 2200)
+  } catch {
+    window.prompt('Copy the arcade link', url)
+  }
+}
