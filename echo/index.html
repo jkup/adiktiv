@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#13091b" />
+    <title>Echo Room · Adiktiv</title>
+    <link rel="stylesheet" href="room.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <nav>
+          <a href="../">← Arcade</a>
+          <div>
+            <button id="audio" aria-label="Mute sound">Sound on</button
+            ><button id="pause" aria-label="Pause" disabled>Ⅱ</button>
+          </div>
+        </nav>
+        <h1>ECHO <span>ROOM</span></h1>
+        <p>Every five seconds, your last path comes back to haunt you.</p>
+      </header>
+      <section aria-label="Game">
+        <div class="hud">
+          <div>Loop <b id="loop">01</b></div>
+          <div>Score <b id="score">0</b></div>
+          <div>Best <b id="best">0</b></div>
+        </div>
+        <div class="arena">
+          <canvas
+            aria-label="Drag or use the arrow keys to collect cyan crystals and dodge pink echoes."
+            tabindex="0"
+          ></canvas>
+          <div class="meter"><i></i></div>
+          <div id="panel" hidden>
+            <div>
+              <small id="eyebrow"></small>
+              <h2></h2>
+              <p id="result"></p>
+              <button id="again"></button>
+            </div>
+          </div>
+        </div>
+        <div id="status" role="status">Drag or use arrow keys to move</div>
+      </section>
+      <footer>
+        <div><i class="gem"></i> Grab one crystal per loop</div>
+        <div><i class="ghost"></i> Dodge your past selves</div>
+        <div><i class="shield"></i> Four in one loop earns a shield</div>
+      </footer>
+    </main>
+    <script src="room.js"></script>
+    <script src="play.js"></script>
+  </body>
+</html>

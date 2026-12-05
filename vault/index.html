@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#051f1a" />
+    <title>Vault Zero · Adiktiv</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <nav><a href="../">← Arcade</a><button id="help">Rules</button></nav>
+      <header>
+        <h1>VAULT <i>ZERO</i></h1>
+        <p>Five vaults. How much can you get away with?</p>
+      </header>
+      <section class="ledger">
+        <div>Vault<b id="room"></b></div>
+        <div>Banked<b id="banked"></b></div>
+        <div>Best<b id="best"></b></div>
+      </section>
+      <section class="felt">
+        <div class="label" id="bagLabel">In the bag</div>
+        <strong id="cash"></strong>
+        <div id="dice"><button></button><button></button></div>
+        <p id="status" role="status"></p>
+        <div id="locks" aria-label="Alarm faces"></div>
+        <p id="hint">
+          Red faces trip the alarm. Roll two reds and lose the bag.
+        </p>
+      </section>
+      <section id="actions">
+        <button id="roll"></button><button id="bank"></button>
+      </section>
+      <p class="note">
+        Pair faces that sum to 7 for a bonus. Clear all six to double your bag.
+      </p>
+    </main>
+    <dialog>
+      <h2>The heist</h2>
+      <p>
+        Steal as much as you can across five vaults. Pick one die per roll. Its
+        face turns red until you leave this vault.
+      </p>
+      <p>
+        Roll two reds and lose everything in your bag. Bank before rolling to
+        escape with the cash. Banked cash stays safe.
+      </p>
+      <p>
+        Each face pays its number × $100. If you already have its partner adding
+        up to seven, add $500. Multiply by the pick number, then double for
+        matching dice.
+      </p>
+      <p>Collect all six and the vault automatically banks twice your bag.</p>
+      <p>Keys · 1 or 2 picks a die, Space rolls or continues, B banks.</p>
+      <form method="dialog"><button>Got it</button></form>
+    </dialog>
+    <script src="engine.js"></script>
+    <script src="play.js"></script>
+  </body>
+</html>

@@ -1,0 +1,386 @@
+'use strict'
+const $ = (q) => document.querySelector(q),
+  canvas = $('canvas'),
+  c = canvas.getContext('2d'),
+  ink = '#13243e',
+  sun = '#ffdc39',
+  paper = '#fffdf0',
+  pink = '#ff5567'
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+let best = 0,
+  sound = true,
+  audio,
+  game,
+  s,
+  paused = false,
+  pointer = null,
+  keys = new Set(),
+  cursor = null,
+  fx = [],
+  trail = [],
+  banner = '',
+  until = 0,
+  impact = 0
+try {
+  best = +localStorage.getItem('ink.best') || 0
+  sound = localStorage.getItem('ink.sound') !== 'off'
+} catch {}
+function tone(a, b, d = 0.15, delay = 0) {
+  if (!sound || !audio) return
+  const o = audio.createOscillator(),
+    g = audio.createGain(),
+    t = audio.currentTime + delay
+  o.frequency.setValueAtTime(a, t)
+  o.frequency.exponentialRampToValueAtTime(b, t + d)
+  g.gain.setValueAtTime(0.09, t)
+  g.gain.exponentialRampToValueAtTime(0.001, t + d)
+  o.connect(g).connect(audio.destination)
+  o.start(t)
+  o.stop(t + d)
+}
+function unlock() {
+  if (sound && window.AudioContext) {
+    audio = audio || new AudioContext()
+    if (audio.state === 'suspended') audio.resume()
+  }
+}
+function eventFX(type, e) {
+  if (type === 'wall') {
+    tone(175, 90, 0.06)
+    return
+  }
+  if (type === 'over') {
+    tone(300, 63, 0.45)
+    record()
+    panel()
+    return
+  }
+  const star = type === 'star'
+  if (star) {
+    tone(980, 1380)
+    fx.push({ x: e.x, y: e.y, life: 0.65, vx: 0, vy: -80, text: '+5' })
+  } else {
+    impact = s.time
+    banner = e.rocket ? 'ROCKET!' : e.perfect ? 'BULLSEYE!' : 'BOING!'
+    until = s.time + 0.62
+    tone(180, 520 + s.combo * 45, 0.21)
+    if (e.rocket)
+      for (let i = 0; i < 6; i++)
+        tone(420 + i * 130, 520 + i * 160, 0.2, i * 0.05)
+  }
+  if (!reduced)
+    for (let i = 0; i < 15; i++)
+      fx.push({
+        x: star ? e.x : s.x,
+        y: star ? e.y : s.y,
+        life: 0.32 + Math.random() * 0.22,
+        vx: Math.random() * 400 - 200,
+        vy: Math.random() * 370 - 120,
+        color: [sun, pink, paper, ink][i % 4],
+      })
+}
+function record() {
+  if (game.score() > best) {
+    best = game.score()
+    try {
+      localStorage.setItem('ink.best', best)
+    } catch {}
+  }
+  $('#best').textContent = 'Best ' + best
+}
+function panel() {
+  const over = s.phase === 'over'
+  $('#panel').hidden = !over && !paused
+  $('h2').textContent = over ? 'Splat!' : 'Paused'
+  $('article p').textContent = game.score() + ' points · ' + s.hits + (s.hits === 1 ? ' bounce' : ' bounces')
+  $('#again').textContent = over ? 'Bounce again' : 'Resume'
+  $('#pause').textContent = paused ? '▶' : 'Ⅱ'
+  $('#pause').setAttribute('aria-label', paused ? 'Resume' : 'Pause')
+  if (over || paused) {
+    pointer = null
+    keys.clear()
+    $('#again').focus({ preventScroll: true })
+  }
+}
+function reset() {
+  if (game) record()
+  game = Ink.create(Math.random, eventFX)
+  s = game.s
+  paused = false
+  pointer = cursor = null
+  keys.clear()
+  fx = []
+  trail = []
+  until = impact = 0
+  record()
+  panel()
+}
+function pause() {
+  if (s.phase !== 'over') {
+    paused = !paused
+    panel()
+    if (!paused) canvas.focus({ preventScroll: true })
+  }
+}
+$('#pause').onclick = pause
+$('#again').onclick = () => {
+  unlock()
+  if (paused) pause()
+  else reset()
+  canvas.focus({ preventScroll: true })
+}
+$('#restart').onclick = () => {
+  reset()
+  canvas.focus({ preventScroll: true })
+}
+function soundUI() {
+  $('#sound').textContent = sound ? 'Sound on' : 'Sound off'
+}
+$('#sound').onclick = () => {
+  sound = !sound
+  unlock()
+  tone(330, 550)
+  soundUI()
+  try {
+    localStorage.setItem('ink.sound', sound ? 'on' : 'off')
+  } catch {}
+}
+function point(e) {
+  const b = canvas.getBoundingClientRect()
+  return {
+    x: ((e.clientX - b.left) * 400) / b.width,
+    y: ((e.clientY - b.top) * 620) / b.height,
+  }
+}
+canvas.onpointerdown = (e) => {
+  if (paused || pointer || e.button !== 0) return
+  unlock()
+  canvas.setPointerCapture(e.pointerId)
+  cursor = null
+  pointer = { ...point(e), id: e.pointerId, hits: s.hits }
+  game.pad(pointer.x, pointer.y)
+}
+canvas.onpointermove = (e) => {
+  if (!pointer || pointer.id !== e.pointerId || pointer.hits !== s.hits) return
+  const p = point(e)
+  game.pad(pointer.x, pointer.y, p.x - pointer.x, p.y - pointer.y)
+}
+canvas.onlostpointercapture = () => {
+  pointer = null
+}
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyP' || e.code === 'Escape') {
+    pause()
+    return
+  }
+  if (e.code === 'KeyR') {
+    reset()
+    return
+  }
+  if (paused || s.phase === 'over') return
+  if (e.code.startsWith('Arrow') || e.code === 'Space') {
+    e.preventDefault()
+    unlock()
+    keys.add(e.code)
+    cursor = cursor || { x: s.x, y: 410 }
+    $('#help').textContent = 'Arrows aim · Space draws · A / D tilt · R retries'
+    if (e.code === 'Space' && !e.repeat) stamp()
+  }
+})
+function stamp() {
+  const tilt = Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
+  if (tilt) game.pad(cursor.x - 53, cursor.y - tilt * 25, 106, tilt * 50)
+  else game.pad(cursor.x, cursor.y)
+}
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyD' || e.code === 'KeyA') keys.add(e.code)
+})
+document.addEventListener('keyup', (e) => keys.delete(e.code))
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    record()
+    if (!paused && s.phase === 'play') pause()
+  }
+})
+window.addEventListener('pagehide', record)
+function resize() {
+  const k = (Math.min(3, devicePixelRatio) * canvas.clientWidth) / 400
+  canvas.width = 400 * k
+  canvas.height = 620 * k
+  c.setTransform(k, 0, 0, k, 0, 0)
+  c.lineCap = c.lineJoin = 'round'
+}
+window.addEventListener('resize', resize)
+function paint(f, b, w = 3) {
+  if (f) {
+    c.fillStyle = f
+    c.fill()
+  }
+  if (b) {
+    c.strokeStyle = b
+    c.lineWidth = w
+    c.stroke()
+  }
+}
+function oval(x, y, r, h, f, b, w) {
+  c.beginPath()
+  c.ellipse(x, y, r, h, 0, 0, Math.PI * 2)
+  paint(f, b, w)
+}
+function line(x, y, u, v, b, w) {
+  c.beginPath()
+  c.moveTo(x, y)
+  c.lineTo(u, v)
+  paint(null, b, w)
+}
+function label(t, x, y, n, f = paper, align = 'center') {
+  c.font = 'italic 1000 ' + n + 'px system-ui'
+  c.textAlign = align
+  c.strokeStyle = ink
+  c.lineWidth = 5
+  c.strokeText(t, x, y)
+  c.fillStyle = f
+  c.fillText(t, x, y)
+}
+function star(x, y, r) {
+  c.beginPath()
+  for (let i = 0; i < 10; i++) {
+    const a = (i * Math.PI) / 5 - Math.PI / 2,
+      k = i % 2 ? r * 0.52 : r
+    c.lineTo(x + k * Math.cos(a), y + k * Math.sin(a))
+  }
+  c.closePath()
+  paint(sun, ink, 2.6)
+  oval(x - 3, y - 3, 2, 2, paper)
+}
+function ball(x, y) {
+  c.save()
+  c.translate(x, y)
+  c.rotate(s.vx * 0.0008)
+  const squash = impact ? Math.max(0, 1 - (s.time - impact) * 9) : 0
+  c.scale(1 + squash * 0.3, 1 - squash * 0.25)
+  oval(1, 3, 22, 22, ink)
+  oval(0, 0, 22, 22, pink, ink, 3)
+  oval(-11, -12, 4, 2, paper)
+  for (const i of [-1, 1]) {
+    oval(i * 7, -3, 6, 8, paper, ink, 1.8)
+    oval(i * 7 + s.vx * 0.004, -3, 2.6, 4, ink)
+  }
+  c.beginPath()
+  c.moveTo(-8, 7)
+  c.quadraticCurveTo(0, 20, 9, 6)
+  c.closePath()
+  paint(paper, ink, 2)
+  c.restore()
+}
+function spring(p) {
+  c.save()
+  c.globalAlpha *= Math.min(1, p.life * 3)
+  const x = p.x,
+    y = p.y - s.cam,
+    w = p.w / 2,
+    h = w * p.slope
+  line(x - w, y - h + 4, x + w, y + h + 4, ink, 10)
+  line(x - w, y - h, x + w, y + h, ink, 13)
+  line(x - w, y - h, x + w, y + h, paper, 6)
+  line(x - w * 0.32, y - h * 0.32, x + w * 0.32, y + h * 0.32, sun, 8)
+  c.restore()
+}
+function draw() {
+  const g = c.createLinearGradient(0, 0, 0, 620)
+  g.addColorStop(0, s.rocket ? '#a68cf9' : '#28c7ef')
+  g.addColorStop(1, '#c1fbff')
+  c.fillStyle = g
+  c.fillRect(0, 0, 400, 620)
+  c.globalAlpha = 0.17
+  for (let y = (-s.cam * 0.25) % 30; y < 620; y += 30)
+    line(0, y, 400, y, '#066e9e', 1)
+  for (let x = 20; x < 400; x += 30) line(x, 0, x, 620, '#066e9e', 1)
+  c.globalAlpha = 0.85
+  for (let i = 0; i < 6; i++) {
+    const x = i % 2 ? 393 : 6,
+      y = ((i * 137 - s.cam * 0.45) % 820) - 70
+    for (let j = -1; j <= 1; j++)
+      oval(x + j * 39, y + Math.abs(j) * 14, 41, 36, paper)
+    line(x - 86, y + 47, x + 86, y + 47, '#99e9ff', 5)
+  }
+  c.globalAlpha = 1
+  for (const a of s.items) star(a.x, a.y - s.cam, 18)
+  for (let i = 1; i < trail.length; i++) {
+    const a = trail[i - 1],
+      b = trail[i]
+    line(a.x, a.y - s.cam, b.x, b.y - s.cam, s.rocket ? sun : paper, i * 1.2)
+  }
+  if (s.pad) spring(s.pad)
+  if (cursor) {
+    c.globalAlpha = 0.42
+    spring({ ...cursor, y: cursor.y + s.cam, w: 125, slope: 0, life: 1 })
+    c.globalAlpha = 1
+  }
+  if (s.phase === 'ready') {
+    label('Draw a spring below me', 200, 319, 23)
+    c.globalAlpha = 0.65
+    spring({ x: 200, y: 400, w: 160, slope: 0, life: 1 })
+    c.globalAlpha = 1
+    label('Tap here to bounce', 200, 448, 19)
+    label('Hit the yellow middle', 200, 532, 18, sun)
+    label('3 in a row = rocket boost', 200, 558, 18)
+  }
+  ball(s.x, s.y - s.cam)
+  for (const p of fx) {
+    if (p.text) label(p.text, p.x, p.y - s.cam, 20, sun)
+    else oval(p.x, p.y - s.cam, 4, 4, p.color)
+  }
+  label(game.score(), 17, 41, 32, paper, 'left')
+  label(Math.floor((245 - s.top) / 10) + ' m', 384, 39, 20, paper, 'right')
+  for (let i = 0; i < 3; i++)
+    oval(176 + i * 24, 28, 8, 8, i < s.combo % 3 ? sun : paper, ink, 2.5)
+  if (until > s.time) label(banner, 200, 94, 29, sun)
+}
+let last = 0,
+  acc = 0
+function frame(now) {
+  const delta = Math.min(0.05, (now - last) / 1000)
+  last = now
+  if (!paused && s.phase !== 'over') {
+    if (cursor) {
+      cursor.x = Math.max(
+        18,
+        Math.min(
+          382,
+          cursor.x +
+            delta * 490 * (keys.has('ArrowRight') - keys.has('ArrowLeft')),
+        ),
+      )
+      cursor.y = Math.max(
+        75,
+        Math.min(
+          584,
+          cursor.y +
+            delta * 490 * (keys.has('ArrowDown') - keys.has('ArrowUp')),
+        ),
+      )
+    }
+    acc += delta
+    while (acc >= Ink.dt) {
+      game.step()
+      acc -= Ink.dt
+    }
+    if (!reduced) {
+      trail.push({ x: s.x, y: s.y })
+      if (trail.length > 16) trail.shift()
+    }
+    for (const p of fx) {
+      p.x += p.vx * delta
+      p.y += p.vy * delta
+      p.life -= delta
+    }
+    fx = fx.filter((p) => p.life > 0)
+  }
+  draw()
+  requestAnimationFrame(frame)
+}
+resize()
+soundUI()
+reset()
+requestAnimationFrame(frame)

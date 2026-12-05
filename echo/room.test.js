@@ -1,0 +1,49 @@
+const assert = require('assert').strict
+const Room = require('./room')
+const run = (g, n, x = 0, y = 0) => {
+  while (n--) g.tick(x, y)
+}
+const follow = (g) => g.tick(g.s.target.x - g.s.p.x, g.s.target.y - g.s.p.y)
+{
+  const g = Room.create()
+  run(g, Room.length - 1)
+  assert.equal(g.s.over, '')
+  g.tick(0, 0)
+  assert.match(g.s.over, /crystal/)
+  run(g, 20)
+  assert.equal(g.s.frame, Room.length)
+}
+{
+  const g = Room.create()
+  for (let i = 0; i < Room.length; i++) {
+    if (!g.s.taken) follow(g)
+    else g.tick(0, 0)
+  }
+  assert.equal(g.s.loop, 2)
+  assert.equal(g.s.ghosts[0].path.length, Room.length + 1)
+  assert.deepEqual(g.s.ghosts[0].path[0], { x: 210, y: 279 })
+  run(g, 48)
+  assert.equal(g.s.over, '')
+  run(g, 60)
+  assert.match(g.s.over, /echo/)
+}
+{
+  const g = Room.create()
+  while (g.s.total < 4 && !g.s.over) follow(g)
+  assert(g.s.shield)
+  assert.equal(g.s.score, 70)
+  run(g, Room.length - g.s.frame)
+  while (g.s.shield && !g.s.over) g.tick(0, 0)
+  assert(!g.s.shield)
+  assert(!g.s.over)
+}
+{
+  const g = Room.create()
+  g.tick(1, 1)
+  assert(
+    Math.abs(Math.hypot(g.s.p.x - 210, g.s.p.y - 279) - 305 / Room.hz) < 1e-7,
+  )
+  run(g, 300, -1, -1)
+  assert.deepEqual(g.s.p, { x: 15, y: 15 })
+}
+console.log('Echo Room checks passed')

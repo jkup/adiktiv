@@ -1,0 +1,398 @@
+'use strict'
+const $ = (q) => document.querySelector(q),
+  canvas = $('canvas'),
+  c = canvas.getContext('2d')
+const { width: W, height: H, hz, length: ticks } = EchoRoom
+const pink = '#ff367a',
+  gold = '#ffdb42',
+  mint = '#66ffe4',
+  ink = '#130920',
+  tau = Math.PI * 2
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+let game,
+  s,
+  active,
+  paused,
+  target,
+  pointer,
+  particles = [],
+  clock = 0,
+  best = 0,
+  sound = true,
+  audio,
+  banner = '',
+  expires = 0
+const keys = new Set()
+try {
+  best = Number(localStorage.echoBest) || 0
+  sound = localStorage.echoSound !== 'off'
+} catch {}
+function unlock() {
+  if (!sound || !window.AudioContext) return
+  if (!audio) audio = new AudioContext()
+  if (audio.state === 'suspended') audio.resume()
+}
+function note(f, end, d = 0.14, delay = 0) {
+  if (!audio || !sound) return
+  const o = audio.createOscillator(),
+    g = audio.createGain(),
+    t = audio.currentTime + delay
+  o.type = 'triangle'
+  o.frequency.setValueAtTime(f, t)
+  o.frequency.exponentialRampToValueAtTime(end, t + d)
+  g.gain.setValueAtTime(0.001, t)
+  g.gain.exponentialRampToValueAtTime(0.16, t + 0.008)
+  g.gain.exponentialRampToValueAtTime(0.001, t + d)
+  o.connect(g).connect(audio.destination)
+  o.start(t)
+  o.stop(t + d)
+}
+function soundLabel() {
+  $('#audio').textContent = sound ? 'Sound on' : 'Sound off'
+  $('#audio').setAttribute('aria-label', sound ? 'Mute sound' : 'Enable sound')
+}
+$('#audio').onclick = () => {
+  sound = !sound
+  soundLabel()
+  unlock()
+  note(500, 700)
+  try {
+    localStorage.echoSound = sound ? 'on' : 'off'
+  } catch {}
+}
+function reset() {
+  game = EchoRoom.create(Math.random, effect)
+  s = game.s
+  paused = active = false
+  pointer = target = null
+  particles = []
+  keys.clear()
+  banner = ''
+  expires = acc = 0
+  $('#panel').hidden = true
+  $('#pause').disabled = true
+  ui()
+}
+function ui() {
+  $('#loop').textContent = String(s.loop).padStart(2, '0')
+  $('#score').textContent = s.score
+  $('#best').textContent = best
+  const text = !active
+    ? 'Drag or use arrows · Collect cyan crystals'
+    : s.taken === 0
+      ? 'Get one crystal before time runs out!'
+      : s.shield
+        ? 'Shield ready · Dodge the pink echoes'
+        : 4 - (s.taken % 4) + ' more this loop for a shield'
+  if ($('#status').textContent !== text) $('#status').textContent = text
+}
+function modal(loss) {
+  pointer = target = null
+  keys.clear()
+  $('#panel').hidden = false
+  $('#eyebrow').textContent = 'Loop ' + s.loop + ' · ' + s.total + ' crystals'
+  $('h2').textContent = loss ? s.score + ' points' : 'Paused'
+  $('#result').textContent = loss ? s.over : 'Your echoes are frozen.'
+  $('#again').textContent = loss ? 'Try again' : 'Resume'
+  $('#pause').disabled = true
+}
+function pause() {
+  if (active && !paused && !s.over) {
+    paused = true
+    modal(false)
+  }
+}
+function resume() {
+  unlock()
+  if (s.over) reset()
+  else {
+    paused = false
+    $('#panel').hidden = true
+    $('#pause').disabled = false
+  }
+  canvas.focus({ preventScroll: true })
+}
+$('#pause').onclick = pause
+$('#again').onclick = resume
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pause()
+})
+window.addEventListener('blur', pause)
+function effect(type, p) {
+  if (s.score > best) {
+    best = s.score
+    try {
+      localStorage.echoBest = best
+    } catch {}
+  }
+  const color = type === 'gem' ? mint : type === 'shield' ? gold : pink
+  let text = ''
+  if (type === 'gem') {
+    const f = 330 * 2 ** ([0, 3, 7, 10, 12, 15, 19, 22][(s.taken - 1) % 8] / 12)
+    note(f, f * 1.04)
+    text = '+' + p.points
+  } else if (type === 'graze') {
+    note(440, 980, 0.08)
+    text = 'Close! +15'
+  } else if (type === 'hit') {
+    note(280, 55)
+    text = 'Shield broken'
+  } else if (type === 'shield') {
+    note(650, 1300, 0.25)
+    text = 'Shield!'
+  } else if (type === 'loop') {
+    note(155, 310)
+    note(310, 620, 0.18, 0.1)
+    banner = 'ECHO ' + s.ghosts.length
+    expires = clock + 0.74
+  } else if (type === 'end') {
+    note(230, 38, 0.55)
+    modal(true)
+  }
+  if (text)
+    particles.push({
+      x: Math.max(66, Math.min(W - 66, p.x)),
+      y: Math.max(68, p.y) - 22,
+      text,
+      color,
+      life: 0.72,
+    })
+  if (!reduced)
+    for (let i = 0; i < 13; i++) {
+      const a = Math.random() * tau,
+        v = 40 + Math.random() * 160
+      particles.push({
+        x: p.x,
+        y: p.y,
+        vx: v * Math.cos(a),
+        vy: v * Math.sin(a),
+        life: 0.4,
+        color,
+      })
+    }
+  ui()
+}
+function begin() {
+  unlock()
+  active = true
+  $('#pause').disabled = false
+  ui()
+}
+function point(e) {
+  const b = canvas.getBoundingClientRect()
+  target = {
+    x: ((e.clientX - b.left) * W) / b.width,
+    y: ((e.clientY - b.top) * H) / b.height,
+  }
+}
+canvas.onpointerdown = (e) => {
+  if (e.button !== 0 || paused || s.over || pointer !== null) return
+  begin()
+  pointer = e.pointerId
+  canvas.setPointerCapture(pointer)
+  point(e)
+}
+canvas.onpointermove = (e) => {
+  if (pointer === e.pointerId) point(e)
+}
+canvas.onlostpointercapture = (e) => {
+  if (pointer === e.pointerId) pointer = null
+}
+const dirs = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+  KeyA: [-1, 0],
+  KeyD: [1, 0],
+  KeyW: [0, -1],
+  KeyS: [0, 1],
+}
+document.addEventListener('keydown', (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return
+  if (['Escape', 'KeyP'].includes(e.code) && !e.repeat) {
+    if (paused) resume()
+    else pause()
+    return
+  }
+  if ((s.over || paused) && ['Space', 'Enter'].includes(e.code)) {
+    e.preventDefault()
+    if (!e.repeat) resume()
+    return
+  }
+  if (!dirs[e.code] || paused || s.over) return
+  e.preventDefault()
+  if (!active) begin()
+  target = null
+  keys.add(e.code)
+})
+document.addEventListener('keyup', (e) => keys.delete(e.code))
+function move() {
+  let x = 0,
+    y = 0
+  if (target) {
+    x = ((target.x - s.p.x) * hz) / 305
+    y = ((target.y - s.p.y) * hz) / 305
+  } else
+    for (const k of keys) {
+      x += dirs[k][0]
+      y += dirs[k][1]
+    }
+  game.tick(x, y)
+}
+function resize() {
+  const z = (Math.min(3, devicePixelRatio) * canvas.clientWidth) / W
+  canvas.width = Math.round(W * z)
+  canvas.height = Math.round(H * z)
+  c.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0)
+}
+function circle(x, y, r, f, stroke, w = 2) {
+  c.beginPath()
+  c.arc(x, y, r, 0, tau)
+  if (f) {
+    c.fillStyle = f
+    c.fill()
+  }
+  if (stroke) {
+    c.strokeStyle = stroke
+    c.lineWidth = w
+    c.stroke()
+  }
+}
+function poly(d, fill, stroke, w = 2) {
+  const path = new Path2D(d)
+  c.fillStyle = fill
+  c.fill(path)
+  if (stroke) {
+    c.strokeStyle = stroke
+    c.lineWidth = w
+    c.stroke(path)
+  }
+}
+function label(t, x, y, color, size = 15) {
+  c.font = '900 ' + size + 'px system-ui'
+  c.textAlign = 'center'
+  c.lineWidth = 5
+  c.strokeStyle = ink
+  c.strokeText(t, x, y)
+  c.fillStyle = color
+  c.fillText(t, x, y)
+}
+function ghost(p, warn) {
+  c.save()
+  c.translate(p.x, p.y)
+  c.shadowColor = pink
+  c.shadowBlur = 12
+  poly(
+    'M-15 14V-1A15 15 0 0 1 15 -1V14L8 9L3 15L-3 9L-9 15L-12 10Z',
+    warn ? '#6d183c' : pink,
+    '#ff97b7',
+  )
+  c.shadowBlur = 0
+  poly('M-11 -6L-2 -2L-3 2H-9ZM11 -6L2 -2L3 2H9Z', ink)
+  poly('M-6 4H6L3 9L1 5H-1L-3 9Z', '#fff')
+  c.restore()
+}
+function draw() {
+  c.clearRect(0, 0, W, H)
+  const t = reduced ? 0 : clock
+  for (let x = 10; x < W; x += 25)
+    for (let y = 10; y < H; y += 25) circle(x, y, 1, '#54304d')
+  const left = (ticks - s.frame) / hz
+  const bar = $('.meter i')
+  bar.style.transform = 'scaleX(' + left / 5 + ')'
+  bar.style.background = s.taken ? mint : left < 2 ? pink : gold
+  if (active) {
+    label(left.toFixed(1) + 's', W / 2, 29, s.taken ? mint : gold)
+    for (let i = Math.max(0, s.frame - 90); i < s.frame; i += 4)
+      circle(s.path[i].x, s.path[i].y, 2, '#ffee897a')
+  } else {
+    label('GRAB THE CRYSTAL', 210, 90, mint, 17)
+    for (let y = 184; y < 249; y += 13) circle(210, y, 2, '#ffef98')
+    label('YOU', 210, 325, gold)
+    label('Collect at least one crystal each loop.', 210, 378, '#ffe4f0', 17)
+    label('Every 5 seconds, your path', 210, 405, '#ffe4f0', 17)
+    label('returns as a ghost. Dodge it!', 210, 430, '#ff77a9', 17)
+  }
+  if (active && left < 1.25) {
+    c.globalAlpha = 0.45
+    for (let i = 0; i < ticks - 160; i += 8)
+      circle(s.path[i].x, s.path[i].y, 2, pink)
+    ghost(s.path[0], true)
+    c.globalAlpha = 1
+  }
+  for (const g of s.ghosts) {
+    for (let i = Math.max(0, s.frame - 40); i < s.frame; i += 4)
+      circle(g.path[i].x, g.path[i].y, 4, '#ff25734d')
+    for (let i = s.frame + 6; i <= Math.min(ticks, s.frame + 45); i += 5)
+      circle(g.path[i].x, g.path[i].y, 2, '#ff7eaeaa')
+    if (left < 0.8) circle(g.path[0].x, g.path[0].y, 20, null, '#ff507e88')
+    ghost(g.path[s.frame], s.frame <= 48)
+  }
+  const q = s.target
+  c.save()
+  c.translate(q.x, q.y)
+  circle(0, 0, 22 + 2 * Math.sin(t * 5), null, mint + '77')
+  c.shadowBlur = 16
+  c.shadowColor = mint
+  poly('M0 -17L13 0L0 17L-13 0Z', mint, '#ecffff')
+  c.shadowBlur = 0
+  poly('M0 -12L9 0L0 12Z', '#008b9f')
+  poly('M-9 0L0 -12V0Z', '#fff')
+  c.restore()
+  if (target && Math.hypot(target.x - s.p.x, target.y - s.p.y) > 18)
+    circle(target.x, target.y, 7, null, gold)
+  c.save()
+  c.translate(s.p.x, s.p.y)
+  if (s.shield || s.immune)
+    circle(0, 0, 24, '#ffe75020', s.shield ? gold : '#fff', 3)
+  c.shadowBlur = 15
+  c.shadowColor = gold
+  poly(
+    'M-4 -16Q0 -20 4 -16L16 -4Q20 0 16 4L4 16Q0 20 -4 16L-16 4Q-20 0 -16 -4Z',
+    gold,
+    '#fff5ac',
+  )
+  c.shadowBlur = 0
+  for (const x of [-5, 5]) {
+    c.fillStyle = ink
+    c.fillRect(x - 2, -5, 4, 8)
+  }
+  c.restore()
+  for (const p of particles) {
+    c.globalAlpha = Math.min(1, p.life * 4)
+    if (p.text) label(p.text, p.x, p.y, p.color, 19)
+    else circle(p.x, p.y, 2.8, p.color)
+  }
+  c.globalAlpha = 1
+  if (clock < expires) label(banner, W / 2, 59, '#ff77a9', 20)
+}
+let last = 0,
+  acc = 0
+function frame(now) {
+  const dt = Math.min(0.08, (now - last) / 1000)
+  last = now
+  if (!paused && !s.over) {
+    clock += dt
+    if (active) {
+      acc += dt * hz
+      while (acc >= 1 && !s.over) {
+        move()
+        acc--
+      }
+    }
+    for (const p of particles) {
+      p.life -= dt
+      p.x += (p.vx || 0) * dt
+      p.y += (p.vy ?? -44) * dt
+    }
+    particles = particles.filter((p) => p.life > 0)
+    draw()
+  }
+  requestAnimationFrame(frame)
+}
+window.addEventListener('resize', resize)
+resize()
+soundLabel()
+reset()
+requestAnimationFrame(frame)

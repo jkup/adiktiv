@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#110923" />
+    <title>Slipstream · Adiktiv</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <a href="../">← Arcade</a>
+        <h1>Slipstream</h1>
+        <button id="sound" aria-label="Mute sound">Sound on</button>
+      </header>
+      <section>
+        <canvas
+          width="400"
+          height="700"
+          tabindex="0"
+          aria-label="Hold or press Space to orbit. Release when green to launch. Stay above the pink tide."
+        ></canvas>
+        <div id="score"><b>0 m</b><span>Best 0 m</span></div>
+        <button id="pause" aria-label="Pause">Ⅱ</button>
+        <div id="notice"></div>
+        <div id="hint">
+          <strong>Hold to orbit</strong><br />Release on green to launch
+        </div>
+        <div id="panel" hidden>
+          <p></p>
+          <h2></h2>
+          <div></div>
+          <button id="again">Fly again</button>
+        </div>
+      </section>
+      <footer>Hold anywhere or use Space · Outrun the pink tide</footer>
+    </main>
+    <script src="flight.js"></script>
+    <script src="play.js"></script>
+  </body>
+</html>

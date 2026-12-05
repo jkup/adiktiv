@@ -1,0 +1,360 @@
+'use strict'
+const $ = (q) => document.querySelector(q),
+  canvas = $('canvas'),
+  c = canvas.getContext('2d')
+const { W, H, step } = Flight,
+  TAU = Math.PI * 2
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+let best = 0,
+  muted = false
+try {
+  best = Number(localStorage.getItem('slip.best')) || 0
+  muted = localStorage.getItem('slip.mute') === '1'
+} catch {}
+let sim,
+  s,
+  paused = false,
+  pointer = null,
+  audio,
+  trail = [],
+  flash = 0,
+  until = 0,
+  stamp = 0,
+  acc = 0,
+  keys = false
+const meters = () => Math.floor(s.alt / 3)
+function initAudio() {
+  if (muted || !window.AudioContext) return
+  if (!audio) audio = new AudioContext()
+  if (audio.state === 'suspended') audio.resume()
+}
+function tone(a, b, len = 0.14) {
+  if (muted || !audio) return
+  const t = audio.currentTime,
+    o = audio.createOscillator(),
+    g = audio.createGain()
+  o.frequency.setValueAtTime(a, t)
+  o.frequency.exponentialRampToValueAtTime(b, t + len)
+  g.gain.setValueAtTime(0.001, t)
+  g.gain.exponentialRampToValueAtTime(0.085, t + 0.009)
+  g.gain.exponentialRampToValueAtTime(0.001, t + len)
+  o.connect(g)
+  g.connect(audio.destination)
+  o.start(t)
+  o.stop(t + len)
+}
+function notice(text, duration) {
+  $('#notice').textContent = text
+  until = s.time + duration
+}
+function eventFX(type) {
+  if (type === 'perfect') {
+    tone(325 + s.chain * 35, 990 + s.chain * 50, 0.23)
+    flash = 0.36
+    notice(s.chain > 1 ? 'Perfect ×' + s.chain : 'Perfect!', 0.62)
+  }
+  if (type === 'launch') tone(145, 470)
+  if (type === 'catch') tone(530, 300, 0.09)
+  if (type === 'bank') tone(160, 95, 0.06)
+  if (type === 'over') {
+    best = Math.max(best, meters())
+    storeBest()
+    tone(195, 38, 0.48)
+    panel(false)
+  }
+}
+function storeBest() {
+  try {
+    localStorage.setItem('slip.best', best)
+  } catch {}
+}
+window.addEventListener('pagehide', storeBest)
+function reset() {
+  sim = Flight.create(eventFX)
+  s = sim.s
+  trail = []
+  flash = until = acc = 0
+  paused = false
+  pointer = null
+  keys = false
+  $('#panel').hidden = true
+  $('#pause').hidden = false
+  $('#notice').textContent = ''
+}
+function panel(pause) {
+  paused = pause
+  pointer = null
+  keys = false
+  $('#pause').hidden = true
+  $('#panel').hidden = false
+  $('#panel p').textContent = pause ? 'Paused' : 'Caught by the tide'
+  $('h2').textContent = meters() + ' m'
+  $('#panel div').textContent =
+    'Best ' + best + ' m · Perfect streak ' + s.bestChain
+  $('#again').textContent = pause ? 'Resume' : 'Fly again'
+}
+function again() {
+  if (!paused) reset()
+  else {
+    paused = false
+    $('#panel').hidden = true
+    $('#pause').hidden = false
+    if (s.held) sim.release()
+  }
+  canvas.focus({ preventScroll: true })
+}
+$('#again').onclick = again
+$('#pause').onclick = () => panel(true)
+function sound() {
+  $('#sound').textContent = muted ? 'Sound off' : 'Sound on'
+  $('#sound').setAttribute('aria-label', muted ? 'Enable sound' : 'Mute sound')
+}
+$('#sound').onclick = () => {
+  muted = !muted
+  sound()
+  initAudio()
+  tone(240, 460)
+  try {
+    localStorage.setItem('slip.mute', muted ? '1' : '0')
+  } catch {}
+}
+canvas.onpointerdown = (e) => {
+  if (pointer !== null || e.button !== 0 || paused) return
+  initAudio()
+  pointer = e.pointerId
+  canvas.setPointerCapture(pointer)
+  sim.hold()
+}
+canvas.onpointerup = (e) => {
+  if (pointer === e.pointerId) {
+    pointer = null
+    sim.release()
+  }
+}
+canvas.onlostpointercapture = (e) => {
+  if (pointer === e.pointerId) {
+    pointer = null
+    sim.release()
+  }
+}
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyP' || e.code === 'Escape') {
+    if (s.phase !== 'over') {
+      if (paused) again()
+      else panel(true)
+    }
+    return
+  }
+  if (e.code !== 'Space') return
+  e.preventDefault()
+  if (e.repeat) return
+  initAudio()
+  if (paused || s.phase === 'over') again()
+  keys = true
+  sim.hold()
+})
+document.addEventListener('keyup', (e) => {
+  if (keys && e.code === 'Space') {
+    keys = false
+    sim.release()
+  }
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && s.phase === 'play') panel(true)
+})
+function resize() {
+  const d = (Math.min(3, devicePixelRatio) * canvas.clientWidth) / W
+  canvas.width = Math.round(W * d)
+  canvas.height = Math.round(H * d)
+  c.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0)
+}
+window.addEventListener('resize', resize)
+function circle(x, y, r, f, stroke, lw = 1, start = 0, end = TAU) {
+  c.beginPath()
+  c.arc(x, y, r, start, end)
+  if (f) {
+    c.fillStyle = f
+    c.fill()
+  }
+  if (stroke) {
+    c.strokeStyle = stroke
+    c.lineWidth = lw
+    c.stroke()
+  }
+}
+function glow(x, y, r, color) {
+  const g = c.createRadialGradient(x, y, 1, x, y, r)
+  g.addColorStop(0, color)
+  g.addColorStop(1, color.slice(0, 7) + '00')
+  circle(x, y, r, g)
+}
+function planet(a, chosen) {
+  const { x, y } = a
+  glow(x, y, 78, chosen ? '#9c67ffaa' : '#8957ef55')
+  circle(x, y, 75, null, chosen ? '#e9d3ff77' : '#936ce444', 1.4)
+  c.save()
+  c.translate(x, y)
+  c.rotate(-0.48)
+  const g = c.createLinearGradient(0, -30, 0, 30)
+  g.addColorStop(0, '#facbff')
+  g.addColorStop(0.36, '#ba72ff')
+  g.addColorStop(1, '#4717ae')
+  circle(0, 0, 29, g, '#dfadff', 1.5)
+  c.save()
+  c.clip()
+  for (let i = 0; i < 5; i++) {
+    c.fillStyle = '#47148644'
+    c.fillRect(-31, -16 + i * 10, 62, 2 + i)
+  }
+  c.restore()
+  c.strokeStyle = '#f1b5ff'
+  c.lineWidth = 3
+  c.beginPath()
+  c.ellipse(0, 0, 46, 10, 0, -0.65, Math.PI + 0.65)
+  c.stroke()
+  c.restore()
+}
+function guide() {
+  const o = s.orbit,
+    q = sim.launch(),
+    a = o.a
+  // Where on the circle the outgoing tangent points to the following planet.
+  const next = s.stars[a.i + 1],
+    dx = next.x - a.x,
+    dy = next.y - a.y
+  const mid =
+    Math.atan2(dy, dx) -
+    o.dir * Math.acos(Math.min(1, o.r / Math.hypot(dx, dy)))
+  const color = q.perfect ? '#82ffcb' : '#fff6c2'
+  circle(a.x, a.y, o.r, null, '#e1bcff66', 2)
+  circle(a.x, a.y, o.r, null, '#63ffba', 9, mid - 0.35, mid + 0.35)
+  let x = s.x,
+    y = s.y,
+    vx = q.vx,
+    vy = q.vy
+  for (let i = 0; i < 18; i++) {
+    x += vx * 0.032
+    vy += 245 * 0.032
+    y += vy * 0.032
+    if (x < 10 || x > 390) {
+      vx *= -1
+      x = Math.min(390, Math.max(10, x))
+    }
+    circle(x, y, 2.6 - i * 0.06, color)
+  }
+  if (q.perfect) circle(s.x, s.y, 20, null, '#82ffcb', 3)
+}
+function draw() {
+  const offset = 463 + s.alt,
+    t = reduced ? 0 : s.time
+  const bg = c.createLinearGradient(0, 0, 0, H)
+  bg.addColorStop(0, '#120b34')
+  bg.addColorStop(0.55, '#271051')
+  bg.addColorStop(1, '#471379')
+  c.fillStyle = bg
+  c.fillRect(0, 0, W, H)
+  for (let i = 0; i < 155; i++) {
+    const x = (i * 173) % W,
+      y = (i * 83 + s.alt * (0.11 + (i % 4) * 0.07)) % H
+    circle(
+      x,
+      y,
+      0.55 + (i % 13 === 0 ? 1.1 : 0),
+      i % 3 ? '#d7b5ff80' : '#ffffff',
+    )
+  }
+  c.save()
+  c.translate(0, offset)
+  const target = s.orbit?.a || sim.nearby()
+  for (const a of s.stars.slice(-13))
+    if (a.y + offset > -90 && a.y + offset < H + 90) planet(a, a === target)
+  if (s.orbit) guide()
+  else if (target) {
+    c.beginPath()
+    c.moveTo(s.x, s.y)
+    c.lineTo(target.x, target.y)
+    c.strokeStyle = '#a78aff99'
+    c.lineWidth = 1.5
+    c.stroke()
+    circle(target.x, target.y, 50, null, s.held ? '#82ffcb' : '#f3cdff', 2)
+  }
+  if (!reduced)
+    for (let i = 0; i < trail.length; i++) {
+      const p = trail[i],
+        v = i / trail.length
+      circle(
+        p.x,
+        p.y,
+        11 * v,
+        flash
+          ? '#6fffc7'
+          : v < 0.45
+            ? '#bd59ff'
+            : v < 0.8
+              ? '#fc7bc8'
+              : '#ffe983',
+      )
+    }
+  glow(s.x, s.y, 42, '#ffed7a99')
+  circle(s.x, s.y, 12, '#fff6ad', '#fff', 2)
+  circle(s.x - 3, s.y - 1, 1.8, '#431a6b')
+  circle(s.x + 4, s.y - 1, 1.8, '#431a6b')
+  if (flash && !reduced)
+    circle(s.x, s.y, 16 + (1 - flash / 0.36) * 54, null, '#83ffdc88', 2)
+  const y = s.storm
+  const tide = c.createLinearGradient(0, y - 48, 0, y + 45)
+  tide.addColorStop(0, '#fe236500')
+  tide.addColorStop(0.51, '#ff397c99')
+  tide.addColorStop(0.52, '#ff95cb')
+  tide.addColorStop(0.56, '#ff3277')
+  tide.addColorStop(1, '#901357')
+  c.fillStyle = tide
+  c.fillRect(0, y - 48, W, 760)
+  for (let i = 0; i < 35; i++)
+    circle(i * 13, y + 4 * Math.sin(i + t * 4), 1 + (i % 3), '#ffcede')
+  c.restore()
+  const hint = $('#hint')
+  const text =
+    s.phase === 'ready'
+      ? 'Hold to orbit'
+      : s.orbit
+        ? sim.launch().perfect
+          ? 'Release!'
+          : 'Release on green'
+        : s.held
+          ? 'Seeking orbit…'
+          : 'Hold to catch'
+  const sub =
+    s.phase === 'ready'
+      ? 'Release on green to launch'
+      : !s.orbit && s.held
+        ? 'Keep holding as you approach'
+        : ''
+  const html = '<strong>' + text + '</strong><br>' + sub
+  if (hint.innerHTML !== html) hint.innerHTML = html
+  hint.style.top = s.phase === 'ready' ? '45%' : '15%'
+  hint.hidden = s.alt > 680 || s.phase === 'over'
+  $('#notice').hidden = s.time > until
+  $('#score b').textContent = meters() + ' m'
+  $('#score span').textContent = 'Best ' + best + ' m'
+}
+function frame(now) {
+  acc += Math.min(0.05, (now - stamp) / 1000)
+  stamp = now
+  while (acc >= step) {
+    if (!paused && s.phase === 'play') {
+      sim.tick()
+      flash = Math.max(0, flash - step)
+      trail.push({ x: s.x, y: s.y })
+      if (trail.length > 28) trail.shift()
+      if (meters() > best) best = meters()
+    }
+    acc -= step
+  }
+  draw()
+  requestAnimationFrame(frame)
+}
+reset()
+resize()
+sound()
+requestAnimationFrame(frame)

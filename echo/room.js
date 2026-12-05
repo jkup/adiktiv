@@ -1,0 +1,123 @@
+// One frame of recorded movement per physics tick. Replays never interpolate
+// across the jump between the end of a loop and its beginning.
+const EchoRoom = (() => {
+  const width = 420,
+    height = 510,
+    hz = 120,
+    length = 5 * hz
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
+  const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+  const opening = [
+    [210, 145],
+    [314, 179],
+    [330, 319],
+    [233, 389],
+    [102, 331],
+    [90, 184],
+  ]
+  function create(random = Math.random, emit = () => {}) {
+    const p = { x: 210, y: 279 }
+    const s = {
+      p,
+      ghosts: [],
+      path: [{ ...p }],
+      frame: 0,
+      loop: 1,
+      score: 0,
+      total: 0,
+      taken: 0,
+      target: { x: 210, y: 145 },
+      over: '',
+      shield: false,
+      immune: 0,
+    }
+    function spawn() {
+      if (s.loop === 1 && s.total < opening.length) {
+        const [x, y] = opening[s.total]
+        s.target = { x, y }
+        return
+      }
+      // Prefer a clear nearby route. A bounded search also works on crowded late loops.
+      let best = -Infinity
+      for (let i = 0; i < 32; i++) {
+        const q = {
+          x: 36 + random() * (width - 72),
+          y: 36 + random() * (height - 72),
+        }
+        const d = distance(p, q)
+        let clearance = 100
+        for (const g of s.ghosts) {
+          for (let t = 0; t <= 96; t += 24)
+            clearance = Math.min(
+              clearance,
+              distance(q, g.path[(s.frame + t) % length]),
+            )
+        }
+        const value =
+          Math.min(75, clearance) -
+          Math.abs(d - 155) * 0.65 -
+          (d < 90 ? 100 : 0)
+        if (value > best) {
+          best = value
+          s.target = q
+        }
+        if (d > 115 && d < 210 && clearance > 75) return
+      }
+    }
+    function end(reason) {
+      s.over = reason
+      emit('end', p)
+    }
+    function tick(dx, dy) {
+      if (s.over) return
+      const speed = 305 / hz,
+        scale = speed / Math.max(1, Math.hypot(dx, dy))
+      p.x = clamp(p.x + dx * scale, 15, width - 15)
+      p.y = clamp(p.y + dy * scale, 15, height - 15)
+      s.path.push({ ...p })
+      s.frame++
+      if (s.immune > 0) s.immune--
+      if (distance(p, s.target) < 27) {
+        s.total++
+        s.taken++
+        const points = 10 * s.loop + 5 * Math.min(s.taken - 1, 6)
+        s.score += points
+        emit('gem', { ...s.target, points })
+        // Greed is protective. Four pickups buy one hit, never more than one.
+        if (s.taken % 4 === 0 && !s.shield) {
+          s.shield = true
+          emit('shield', p)
+        }
+        spawn()
+      }
+      for (const g of s.ghosts) {
+        const d = distance(p, g.path[s.frame])
+        if (s.frame <= 48 || s.immune) continue
+        if (d < 24) {
+          if (!s.shield) return end('You crossed your echo.')
+          s.shield = false
+          s.immune = hz
+          emit('hit', p)
+        } else if (d < 43 && !g.grazed) {
+          g.grazed = true
+          s.score += 15
+          emit('graze', p)
+        }
+      }
+      if (s.frame === length) {
+        if (!s.taken) return end('No crystal this loop.')
+        s.ghosts.push({ path: s.path })
+        for (const g of s.ghosts) g.grazed = false
+        s.path = [{ ...p }]
+        s.frame = 0
+        s.loop++
+        s.taken = 0
+        spawn()
+        emit('loop', p)
+      }
+    }
+    return { s, tick }
+  }
+  return { width, height, hz, length, create }
+})()
+if (typeof module !== 'undefined') module.exports = EchoRoom

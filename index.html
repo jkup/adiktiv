@@ -2,98 +2,128 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#111216" />
     <meta
-      name="viewport"
-      content="width=device-width,initial-scale=1,viewport-fit=cover"
+      name="description"
+      content="Seven original browser games. Pick a game and play on your phone or desktop."
     />
-    <meta name="theme-color" content="#064069" />
-    <title>Gulp! Frenzy</title>
-    <link rel="stylesheet" href="style.css" />
-    <link rel="stylesheet" href="frenzy.css" />
+    <title>Adiktiv Arcade</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="arcade.css" />
   </head>
   <body>
-    <canvas id="sea" aria-hidden="true"></canvas>
-    <main>
-      <header>
-        <h1>
-          <svg viewBox="0 0 258 125" role="img" aria-label="Gulp!">
-            <defs>
-              <g id="letters">
-                <path
-                  fill-rule="evenodd"
-                  d="M64 40Q55 31 43 36C22 44 19 84 42 79Q48 78 51 72H39L42 55H77L71 92Q51 105 30 100C-4 93 2 32 35 17Q59 6 77 23ZM86 45H106L101 74Q100 85 111 77L117 45H137L128 98H109L110 92Q79 111 80 81ZM149 19H170L156 98H135ZM177 45H196L195 50C225 30 231 71 214 91Q204 103 187 97L184 116H163ZM191 64L189 80Q200 86 202 69Q203 57 191 64ZM236 20H257L241 72H226ZM243 87A11 11 0 1 1 221 87A11 11 0 1 1 243 87Z"
-                />
-              </g>
-            </defs>
-            <g stroke-linejoin="round" stroke="#042946" stroke-width="11">
-              <use href="#letters" transform="translate(0 7)" />
-              <use href="#letters" />
-            </g>
-            <use href="#letters" fill="#35cbee" transform="translate(0 5)" />
-            <use href="#letters" fill="#fffbe5" />
-          </svg>
-          <em>Frenzy</em>
-        </h1>
-        <div class="stats">
-          <div>Score<strong id="score">0</strong></div>
-          <div>Best<strong id="best">0</strong></div>
-        </div>
-        <nav>
-          <button id="sound" aria-label="Mute sound"></button
-          ><button id="help" aria-label="How to play">?</button
-          ><button id="pause" aria-label="Game menu">☰</button>
-        </nav>
-        <button class="daily">Daily reef</button>
-      </header>
-      <div class="hud">
-        <b id="reef"></b><span id="crowns"></span><b id="shots"></b>
+    <header>
+      <div class="wrap bar">
+        <h1><img src="mark.svg" alt="" width="48" height="48" />Adiktiv</h1>
+        <button id="shuffle" hidden>
+          <svg
+            width="21"
+            height="21"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M3 6h2c5 0 8 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3-1 5-4m4-5c2-3 3-3 5-3h2m-3-3 3 3-3 3"
+            /></svg
+          >Surprise me
+        </button>
       </div>
-      <section id="tank">
-        <canvas
-          id="game"
-          tabindex="0"
-          aria-label="Aim at fish, then release to launch. Arrow keys rotate, Space launches or freezes for a turn."
-        ></canvas>
-      </section>
-      <aside>
-        <div class="identity">
-          <canvas id="face" width="150" height="150"></canvas>
+    </header>
+    <main class="wrap">
+      <div class="heading">
+        <h2>Arcade</h2>
+        <span>07 games</span>
+      </div>
+      <div class="games">
+        <a href="echo/" style="--accent: #ff789a"
+          ><img src="echo/cover.svg" alt="" />
           <div>
-            <h2>Your fish</h2>
-            <strong id="species"></strong>
-            <div id="growth"></div>
-          </div>
-        </div>
-        <div class="guide">
-          <h2>On the menu</h2>
-          <div id="food"></div>
-          <p>Eat the crowned fish to clear the reef. Bounce off bigger fish.</p>
-        </div>
-        <button id="log">Dive log</button>
-      </aside>
-      <div class="actions">
-        <button id="turn"></button>
-        <div id="scrub" hidden>
-          <button id="cancel">Cancel</button
-          ><input
-            type="range"
-            min="0"
-            step="1"
-            aria-label="Rewind shot"
-          /><button id="bend">Go!</button>
-        </div>
-        <div id="tip" role="status"></div>
+            <small>Survival</small>
+            <h3>Echo Room</h3>
+            <p>
+              Every five seconds, a ghost repeats your last moves. Grab crystals
+              and dodge yourself.
+            </p>
+          </div></a
+        >
+        <a href="vault/" style="--accent: #68e2b2"
+          ><img src="vault/cover.svg" alt="" />
+          <div>
+            <small>Push your luck</small>
+            <h3>Vault Zero</h3>
+            <p>
+              Every die you take becomes an alarm. Bank the loot or risk one
+              more roll.
+            </p>
+          </div></a
+        >
+        <a href="orbit/" style="--accent: #c2a0ff"
+          ><img src="orbit/cover.svg" alt="" />
+          <div>
+            <small>Momentum</small>
+            <h3>Slipstream</h3>
+            <p>
+              Swing around planets. Release on green to outrun the rising pink
+              tide.
+            </p>
+          </div></a
+        >
+        <a href="fuse/" style="--accent: #ffb955"
+          ><img src="fuse/cover.svg" alt="" />
+          <div>
+            <small>Chain reaction</small>
+            <h3>Fusebox</h3>
+            <p>
+              Pick the first battery to blow. Can you bring down the whole grid
+              in a single cascade?
+            </p>
+          </div></a
+        >
+        <a href="bounce/" style="--accent: #55ddff"
+          ><img src="bounce/cover.svg" alt="" />
+          <div>
+            <small>Drawing</small>
+            <h3>Ink Bounce</h3>
+            <p>
+              Draw trampolines under a falling ball. Land three bullseyes to
+              launch like a rocket.
+            </p>
+          </div></a
+        >
+        <a href="gulp/" style="--accent: #ffe372"
+          ><canvas id="frenzy" width="900" height="540"></canvas>
+          <div>
+            <small>Trick shots</small>
+            <h3>Gulp! Frenzy</h3>
+            <p>
+              Eat your way up the food chain. Rewind a shot and bend it into a
+              bigger combo.
+            </p>
+          </div></a
+        >
+        <a class="classic" href="gulp/classic.html" style="--accent: #fba4db"
+          ><canvas id="classic" width="900" height="540"></canvas>
+          <div>
+            <small>Merge puzzle</small>
+            <h3>Gulp! Classic</h3>
+            <p>
+              Drop matching sea creatures into the tank. Grow a whale before you
+              run out of room.
+            </p>
+          </div></a
+        >
       </div>
     </main>
-    <dialog aria-labelledby="title">
-      <h2 id="title"></h2>
-      <div id="copy"></div>
-      <div id="buttons"></div>
-    </dialog>
-    <script src="art.js"></script>
-    <script src="hunt.js"></script>
-    <script src="effects.js"></script>
-    <script src="rewind.js"></script>
-    <script src="frenzy.js"></script>
+    <footer class="wrap">
+      Adiktiv Arcade <span>Made for touch, mouse and keyboard</span>
+    </footer>
+    <script src="gulp/art.js"></script>
+    <script src="arcade.js"></script>
   </body>
 </html>

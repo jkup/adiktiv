@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 360" width="600" height="360">
+<defs>
+ <linearGradient id="sky" x2=".35" y2="1"><stop stop-color="#18b8ed"/><stop offset="1" stop-color="#9afaff"/></linearGradient>
+ <pattern id="dots" width="13" height="13" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="2.7" fill="#057fba"/></pattern>
+ <path id="star" d="M0 -42 13 -14 43 -10 20 12 25 42 0 27 -28 40 -23 10 -45 -12 -13 -15Z" fill="#ffdb3b" stroke="#13243e" stroke-width="6" stroke-linejoin="round"/>
+</defs>
+<path fill="url(#sky)" d="M0 0h600v360H0z"/>
+<path fill="url(#dots)" opacity=".38" d="M0 0h304L0 188ZM600 360H287l313-185Z"/>
+<path fill="#fff" opacity=".55" d="M0 82 180 251 0 137ZM600 22 372 164 600 83ZM600 190 359 231 600 207ZM279 0 194 192 232 0Z"/>
+<path fill="#fffdf0" d="M-33 302Q-5 230 50 258Q87 222 120 273L158 360H0ZM600 235Q535 210 502 277Q459 262 434 310L403 360H600Z"/>
+<path fill="#fffdf0" d="M71 -28Q73 139 199 292L384 191 311 89 197 245Q122 124 121 -28Z"/>
+<g stroke="#13243e" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M92 -14Q104 106 165 193M130 4Q134 64 151 99M215 226 284 127M259 237 350 187" fill="none" stroke-width="7"/>
+ <path d="M36 216Q181 286 208 298L435 272" fill="none" stroke-width="26"/>
+ <path d="M39 210 208 291 430 265" fill="none" stroke-width="10" stroke="#fffdf0"/>
+ <path d="M151 264 208 291 268 284" fill="none" stroke-width="14" stroke="#ffdb3b"/>
+ <path d="M151 321 128 341M188 326 182 355M230 325 249 345" stroke-width="8"/>
+ <g transform="translate(372 130) rotate(16)">
+ <circle cy="7" r="97" fill="#13243e" stroke-width="6"/>
+ <circle r="97" fill="#ff5667" stroke-width="8"/>
+ <path d="M-82 41Q-3 106 82 11Q69 76 10 90Q-48 97 -82 41Z" fill="#d53563" stroke="none"/>
+ <path d="M-72 -42Q-61 -63 -43 -70" fill="none" stroke="#fff" stroke-width="10"/>
+ <ellipse cx="-26" cy="-16" rx="26" ry="35" fill="white" stroke-width="5"/>
+ <ellipse cx="30" cy="-18" rx="26" ry="35" fill="white" stroke-width="5"/>
+ <g fill="#13243e"><ellipse cx="-19" cy="-21" rx="11" ry="17"/><ellipse cx="37" cy="-23" rx="11" ry="17"/></g>
+ <path d="M-40 28 46 21Q19 97 -40 28Z" fill="#fffdf0" stroke-width="7"/>
+ </g>
+</g>
+<use href="#star" transform="translate(534 73) rotate(21)"/>
+<use href="#star" transform="translate(71 130) rotate(-18) scale(.72)"/>
+<use href="#star" transform="translate(497 246) rotate(-15) scale(.61)"/>
+</svg>

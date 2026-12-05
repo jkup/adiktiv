@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#064069" />
+    <title>Gulp! Frenzy</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="frenzy.css" />
+  </head>
+  <body>
+    <canvas id="sea" aria-hidden="true"></canvas>
+    <main>
+      <header>
+        <h1>
+          <svg viewBox="0 0 258 125" role="img" aria-label="Gulp!">
+            <defs>
+              <g id="letters">
+                <path
+                  fill-rule="evenodd"
+                  d="M64 40Q55 31 43 36C22 44 19 84 42 79Q48 78 51 72H39L42 55H77L71 92Q51 105 30 100C-4 93 2 32 35 17Q59 6 77 23ZM86 45H106L101 74Q100 85 111 77L117 45H137L128 98H109L110 92Q79 111 80 81ZM149 19H170L156 98H135ZM177 45H196L195 50C225 30 231 71 214 91Q204 103 187 97L184 116H163ZM191 64L189 80Q200 86 202 69Q203 57 191 64ZM236 20H257L241 72H226ZM243 87A11 11 0 1 1 221 87A11 11 0 1 1 243 87Z"
+                />
+              </g>
+            </defs>
+            <g stroke-linejoin="round" stroke="#042946" stroke-width="11">
+              <use href="#letters" transform="translate(0 7)" />
+              <use href="#letters" />
+            </g>
+            <use href="#letters" fill="#35cbee" transform="translate(0 5)" />
+            <use href="#letters" fill="#fffbe5" />
+          </svg>
+          <em>Frenzy</em>
+        </h1>
+        <div class="stats">
+          <div>Score<strong id="score">0</strong></div>
+          <div>Best<strong id="best">0</strong></div>
+        </div>
+        <nav>
+          <a
+            class="arcade"
+            href="../"
+            aria-label="Back to arcade"
+            title="Back to arcade"
+            >←</a
+          >
+          <button id="sound" aria-label="Mute sound"></button
+          ><button id="help" aria-label="How to play">?</button
+          ><button id="pause" aria-label="Game menu">☰</button>
+        </nav>
+        <button class="daily">Daily reef</button>
+      </header>
+      <div class="hud">
+        <b id="reef"></b><span id="crowns"></span><b id="shots"></b>
+      </div>
+      <section id="tank">
+        <canvas
+          id="game"
+          tabindex="0"
+          aria-label="Aim at fish, then release to launch. Arrow keys rotate, Space launches or freezes for a turn."
+        ></canvas>
+      </section>
+      <aside>
+        <div class="identity">
+          <canvas id="face" width="150" height="150"></canvas>
+          <div>
+            <h2>Your fish</h2>
+            <strong id="species"></strong>
+            <div id="growth"></div>
+          </div>
+        </div>
+        <div class="guide">
+          <h2>On the menu</h2>
+          <div id="food"></div>
+          <p>Eat the crowned fish to clear the reef. Bounce off bigger fish.</p>
+        </div>
+        <button id="log">Dive log</button>
+      </aside>
+      <div class="actions">
+        <button id="turn"></button>
+        <div id="scrub" hidden>
+          <button id="cancel">Cancel</button
+          ><input
+            type="range"
+            min="0"
+            step="1"
+            aria-label="Rewind shot"
+          /><button id="bend">Go!</button>
+        </div>
+        <div id="tip" role="status"></div>
+      </div>
+    </main>
+    <dialog aria-labelledby="title">
+      <h2 id="title"></h2>
+      <div id="copy"></div>
+      <div id="buttons"></div>
+    </dialog>
+    <script src="art.js"></script>
+    <script src="hunt.js"></script>
+    <script src="effects.js"></script>
+    <script src="rewind.js"></script>
+    <script src="frenzy.js"></script>
+  </body>
+</html>

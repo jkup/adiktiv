@@ -413,3 +413,31 @@ dialog button {
   right: auto;
   left: 2%;
 }
+.arcade {
+  display: grid;
+  place-items: center;
+  width: 43px;
+  height: 43px;
+  color: white;
+  background: #043557bd;
+  border: 2px solid #91e7ff80;
+  border-radius: 50%;
+  box-shadow: 0 4px 0 #022942;
+  text-decoration: none;
+  font-size: 22px;
+}
+@media (max-width: 850px), (max-aspect-ratio: 11/10), (max-height: 560px) {
+  .arcade {
+    width: 30px;
+    height: 30px;
+    font-size: 18px;
+  }
+  nav {
+    gap: 3px;
+  }
+}
+@media (max-width: 385px) {
+  .stats > div + div {
+    display: none;
+  }
+}

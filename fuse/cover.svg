@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 360" width="600" height="360">
+<defs>
+<radialGradient id="burst"><stop stop-color="#fff674"/><stop offset=".48" stop-color="#ffaf0c"/><stop offset="1" stop-color="#e45109"/></radialGradient>
+<linearGradient id="cell" x2=".25" y2="1"><stop stop-color="#ffff89"/><stop offset="1" stop-color="#ffad16"/></linearGradient>
+<pattern id="dots" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="2.7" fill="#922408" opacity=".32"/></pattern>
+<g id="battery" stroke-linejoin="round">
+<rect x="-77" y="-54" width="154" height="148" rx="20" fill="#8b3215" stroke="#2c1817" stroke-width="10"/>
+<rect x="-77" y="-74" width="154" height="148" rx="20" fill="url(#cell)" stroke="#2c1817" stroke-width="10"/>
+<path d="M-65 29V-49Q-65-62-51-62H50" fill="none" stroke="#fff9be" stroke-width="7" stroke-linecap="round"/>
+<path d="M-53 61H49Q64 61 64 47V-22" fill="none" stroke="#f37817" stroke-width="6" stroke-linecap="round"/>
+<g fill="#49231c"><circle cx="-47" cy="-43" r="6"/><circle cx="47" cy="-43" r="6"/><circle cx="-47" cy="43" r="6"/><circle cx="47" cy="43" r="6"/>
+<path d="M-6-49H38L7-9H35L-26 53L-11 9H-38Z"/></g>
+</g>
+<path id="arc" d="M-9 217L64 174L48 212L133 164L122 194L259 155M349 182L470 143L451 181L510 149L499 184L617 117M298 140L355 52L322 59L378-13M290 213L225 305L268 290L216 377"/>
+</defs>
+<path fill="url(#burst)" d="M0 0H600V360H0Z"/>
+<path fill="#ffcf25" opacity=".7" d="M300 175L-8 28V-7H27ZM300 175L144-5H221ZM300 175L456-5H563ZM300 175L609 55V95ZM300 175L611 246V310ZM300 175L510 370H401ZM300 175L142 371H47ZM300 175L-9 304V256Z"/>
+<path fill="url(#dots)" d="M0 0H198L0 134ZM600 0H514L600 80ZM0 360V282L163 360ZM600 360H411L600 235Z"/>
+<path fill="#ffe565" d="M300 75L354 95L422 45L397 123L488 102L413 186L464 262L377 245L389 311L313 256L183 327L214 244L125 257L193 189L118 84L225 124L213 34Z"/>
+<g fill="none" stroke-linejoin="miter" stroke-miterlimit="5">
+<use href="#arc" stroke="#ff7400" stroke-width="23"/>
+<use href="#arc" stroke="#fff681" stroke-width="15"/>
+<use href="#arc" stroke="white" stroke-width="7"/>
+</g>
+<use href="#battery" transform="translate(73 112) rotate(-29) scale(.66)"/>
+<use href="#battery" transform="translate(516 232) rotate(24) scale(.75)"/>
+<use href="#battery" transform="translate(303 164) rotate(-13) scale(1.26)"/>
+<path fill="#fffef7" d="M201 46L208 71L232 79L208 85L201 112L194 85L169 79L194 71ZM425 224L429 244L451 251L429 256L425 277L418 256L398 251L418 244ZM120 255L124 268L139 272L124 276L120 290L116 276L101 272L116 268ZM491 35L496 49L511 54L496 58L491 75L486 58L472 54L486 49Z"/>
+<path fill="#442119" d="M148 35L163 55L128 31ZM405 71L429 32L444 41ZM107 323L173 284L145 315ZM465 329L446 296L487 337ZM552 83L578 59L580 78Z"/>
+</svg>
