@@ -15,7 +15,29 @@ const EchoRoom = (() => {
     [102, 331],
     [90, 184],
   ]
-  function create(random = Math.random, emit = () => {}) {
+  // Restart the stream each loop. Two friends get identical crystal locations
+  // even if they collected different numbers or took different paths last loop.
+  function dailyRoute(day, loop) {
+    let seed = Number(day.replace(/-/g, '')) ^ Math.imul(loop, 0x9e3779b9)
+    function random() {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      return seed / 4294967296
+    }
+    let last = loop === 1 ? { x: 210, y: 145 } : null
+    return () => {
+      let q
+      for (let i = 0; i < 128; i++) {
+        q = {
+          x: 36 + random() * (width - 72),
+          y: 36 + random() * (height - 72),
+        }
+        if (!last || (distance(last, q) > 125 && distance(last, q) < 210)) break
+      }
+      last = q
+      return q
+    }
+  }
+  function create(random = Math.random, emit = () => {}, day = '') {
     const p = { x: 210, y: 279 }
     const s = {
       p,
@@ -29,12 +51,22 @@ const EchoRoom = (() => {
       streak: 0,
       taken: 0,
       target: { x: 210, y: 145 },
+      nextLoop: day ? dailyRoute(day, 2)() : null,
       over: '',
       collision: null,
       shield: false,
       immune: 0,
     }
+    let route = day && dailyRoute(day, 1)
     function spawn() {
+      if (day) {
+        if (!s.taken) {
+          route = dailyRoute(day, s.loop)
+          s.nextLoop = dailyRoute(day, s.loop + 1)()
+        }
+        s.target = route()
+        return
+      }
       if (s.loop === 1 && s.total < opening.length) {
         const [x, y] = opening[s.total]
         s.target = { x, y }
@@ -106,7 +138,9 @@ const EchoRoom = (() => {
               player: s.path.slice(from),
               ghost: g.path.slice(from, s.frame + 1),
             }
-            return end('Caught by your echo from loop ' + s.collision.loop + '.')
+            return end(
+              'Caught by your echo from loop ' + s.collision.loop + '.',
+            )
           }
           s.shield = false
           s.immune = hz

@@ -292,20 +292,74 @@ h2 {
   border: 1px solid #673355;
   border-radius: 12px;
 }
-#past, #present {
+#past,
+#present {
   stroke-width: 4;
   stroke-linecap: round;
   fill: none;
-  opacity: .75;
+  opacity: 0.75;
 }
 figcaption {
   font-size: 13px;
 }
-figcaption b { color: #ffdb42 }
-figcaption strong { color: #ff75a3 }
+figcaption b {
+  color: #ffdb42;
+}
+figcaption strong {
+  color: #ff75a3;
+}
 @media (max-height: 510px) {
-  #replay svg { height: 52px }
-  #panel h2 { font-size: 20px; margin: 0 }
-  #panel #again { margin-top: 5px; padding: 6px 14px }
-  #replay { margin-top: 3px }
+  #replay svg {
+    height: 52px;
+  }
+  #panel h2 {
+    font-size: 20px;
+    margin: 0;
+  }
+  #panel #again {
+    margin-top: 5px;
+    padding: 6px 14px;
+  }
+  #replay {
+    margin-top: 3px;
+  }
+}
+#mode {
+  color: #66ffe4;
+  border-color: #66ffe466;
+  margin-bottom: 14px;
+}
+#mode[aria-pressed='true'] {
+  background: #66ffe4;
+  color: #130920;
+}
+#sharing {
+  margin-top: 8px;
+  text-align: center;
+}
+#copy {
+  width: 100%;
+  margin-top: 6px;
+  font-size: 16px;
+}
+@media (max-width: 740px), (max-aspect-ratio: 1/1) {
+  .title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 7px;
+  }
+  .title h1,
+  #mode {
+    margin: 0;
+  }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  #mode {
+    margin: 8px 0;
+  }
+  header p {
+    display: none;
+  }
 }

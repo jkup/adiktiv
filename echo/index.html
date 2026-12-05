@@ -20,8 +20,14 @@
             ><button id="pause" aria-label="Pause" disabled>Ⅱ</button>
           </div>
         </nav>
-        <h1>ECHO <span>ROOM</span></h1>
-        <p>Every five seconds, your last path comes back to haunt you. Slip past your echoes for bonus points.</p>
+        <div class="title">
+          <h1>ECHO <span>ROOM</span></h1>
+          <button id="mode" aria-pressed="false">Daily</button>
+        </div>
+        <p>
+          Every five seconds, your last path comes back to haunt you. Slip past
+          your echoes for bonus points.
+        </p>
       </header>
       <section aria-label="Game">
         <div class="hud">
@@ -41,24 +47,56 @@
               <h2></h2>
               <p id="result"></p>
               <figure id="replay" hidden>
-                <svg role="img" aria-label="Your final path in yellow meets the pink echo">
+                <svg
+                  role="img"
+                  aria-label="Your final path in yellow meets the pink echo"
+                >
                   <path id="past" stroke="#ff367a" stroke-dasharray="5 6" />
                   <path id="present" stroke="#ffdb42" />
                   <g id="hunter">
-                    <path fill="#ff367a" stroke="#ff97b7" stroke-width="2" d="M-15 14V0a15 15 0 0 1 30 0v14l-7-5-5 6-6-6-6 6z"/>
-                    <path fill="#130920" d="M-11 -6L-2 -2L-3 2H-9ZM11 -6L2 -2L3 2H9Z"/>
+                    <path
+                      fill="#ff367a"
+                      stroke="#ff97b7"
+                      stroke-width="2"
+                      d="M-15 14V0a15 15 0 0 1 30 0v14l-7-5-5 6-6-6-6 6z"
+                    />
+                    <path
+                      fill="#130920"
+                      d="M-11 -6L-2 -2L-3 2H-9ZM11 -6L2 -2L3 2H9Z"
+                    />
                   </g>
                   <g id="runner">
-                    <path fill="#ffdb42" stroke="#fff5ac" stroke-width="2" d="M0 -17L17 0 0 17 -17 0Z"/>
-                    <path stroke="#130920" stroke-width="4" d="M-5 -4v8M5 -4v8"/>
+                    <path
+                      fill="#ffdb42"
+                      stroke="#fff5ac"
+                      stroke-width="2"
+                      d="M0 -17L17 0 0 17 -17 0Z"
+                    />
+                    <path
+                      stroke="#130920"
+                      stroke-width="4"
+                      d="M-5 -4v8M5 -4v8"
+                    />
                   </g>
-                  <circle id="impact" fill="none" stroke="white" stroke-width="2" r="30"/>
+                  <circle
+                    id="impact"
+                    fill="none"
+                    stroke="white"
+                    stroke-width="2"
+                    r="30"
+                  />
                 </svg>
-                <figcaption>Last moves · <b>You</b> / <strong>Echo</strong></figcaption>
+                <figcaption>
+                  Last moves · <b>You</b> / <strong>Echo</strong>
+                </figcaption>
               </figure>
               <button id="again"></button>
             </div>
           </div>
+        </div>
+        <div id="sharing" hidden>
+          <button id="share">Share score</button>
+          <input id="copy" aria-label="Copy your challenge" readonly hidden />
         </div>
         <div id="status" role="status">Drag or use arrow keys to move</div>
       </section>

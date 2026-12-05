@@ -23,8 +23,59 @@ let game,
   banner = '',
   expires = 0
 const keys = new Set()
+const today = () => new Date().toISOString().slice(0, 10)
+const requested = new URL(location.href).searchParams.get('daily') || ''
+let day =
+  /^\d{4}-\d{2}-\d{2}$/.test(requested) &&
+  Number.isFinite(Date.parse(requested)) &&
+  new Date(requested).toISOString().slice(0, 10) === requested
+    ? requested
+    : ''
+const bestKey = () => (day ? 'echoDaily-' + day : 'echoBest')
+const dayLabel = () =>
+  new Date(day + 'T12:00Z').toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  })
+function challengeURL() {
+  const url = new URL(location.href)
+  url.search = ''
+  url.hash = ''
+  if (day) url.searchParams.set('daily', day)
+  return url.href
+}
+$('#mode').onclick = () => {
+  if (active && !s.over) return
+  day = day ? '' : today()
+  history.replaceState(null, '', challengeURL())
+  reset()
+}
+$('#share').onclick = async () => {
+  const title = day ? 'Echo Room · ' + dayLabel() : 'Echo Room'
+  const text =
+    title + ' — ' + s.score + ' points, loop ' + s.loop + '. Can you beat me?'
+  const url = challengeURL()
+  const message = text + ' ' + url
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, text, url })
+      return
+    } catch (error) {
+      if (error.name === 'AbortError') return
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(message)
+    $('#share').textContent = 'Challenge copied!'
+  } catch {
+    const field = $('#copy')
+    field.value = message
+    field.hidden = false
+    field.select()
+  }
+}
 try {
-  best = Number(localStorage.echoBest) || 0
   sound = localStorage.echoSound !== 'off'
 } catch {}
 function unlock() {
@@ -61,7 +112,17 @@ $('#audio').onclick = () => {
   } catch {}
 }
 function reset() {
-  game = EchoRoom.create(Math.random, effect)
+  best = 0
+  try {
+    best = Number(localStorage[bestKey()]) || 0
+  } catch {}
+  $('#mode').setAttribute('aria-pressed', String(!!day))
+  $('#mode').textContent = day ? 'Daily · ' + dayLabel() + ' ×' : 'Play daily'
+  $('#mode').disabled = false
+  $('#sharing').hidden = true
+  $('#copy').hidden = true
+  $('#share').textContent = day ? 'Share daily challenge' : 'Share score'
+  game = EchoRoom.create(Math.random, effect, day)
   s = game.s
   paused = active = false
   pointer = target = null
@@ -77,29 +138,42 @@ function ui() {
   $('#loop').textContent = String(s.loop).padStart(2, '0')
   $('#score').textContent = s.score
   $('#best').textContent = best
+  if (s.over) return
   const text = !active
-    ? 'Tap to move, drag or use arrows'
+    ? day
+      ? 'Same crystals for everyone · Tap, drag or use arrows'
+      : 'Tap to move, drag or use arrows'
     : s.taken && s.streak && s.shield
-      ? 'Close dodges this loop · ' + s.streak + ' · Next +' + 15 * Math.min(5, s.streak + 1)
-    : s.taken === 0
-      ? 'Get one crystal before time runs out!'
-      : s.shield
-        ? 'Shield ready · Dodge the pink echoes'
-        : 4 - (s.taken % 4) + ' more this loop for a shield'
+      ? 'Close dodges this loop · ' +
+        s.streak +
+        ' · Next +' +
+        15 * Math.min(5, s.streak + 1)
+      : s.taken === 0
+        ? 'Get one crystal before time runs out!'
+        : s.shield
+          ? 'Shield ready · Dodge the pink echoes'
+          : 4 - (s.taken % 4) + ' more this loop for a shield'
   if ($('#status').textContent !== text) $('#status').textContent = text
 }
 function modal(loss) {
   pointer = target = null
   keys.clear()
   $('#panel').hidden = false
-  $('#eyebrow').textContent = 'Loop ' + s.loop + ' · ' + s.total + ' gems · ' + s.dodges + ' dodges'
+  $('#eyebrow').textContent =
+    'Loop ' + s.loop + ' · ' + s.total + ' gems · ' + s.dodges + ' dodges'
   $('h2').textContent = loss ? s.score + ' points' : 'Paused'
   $('#result').textContent = loss ? s.over : 'Your echoes are frozen.'
   $('#again').textContent = loss ? 'Try again' : 'Resume'
   $('#pause').disabled = true
   $('#replay').hidden = !s.collision
   if (s.collision) prepareReplay(s.collision)
-  if (loss) $('#status').textContent = 'Tap Try again or press Space'
+  if (loss) {
+    $('#mode').disabled = false
+    $('#sharing').hidden = false
+    $('#status').textContent = day
+      ? 'Daily · ' + dayLabel() + ' · Same crystals on every retry'
+      : 'Try daily for the same crystals as your friends'
+  }
   $('#again').focus({ preventScroll: true })
 }
 let replayStart = 0
@@ -107,10 +181,18 @@ function prepareReplay({ player, ghost }) {
   const points = player.concat(ghost)
   const xs = points.map((p) => p.x)
   const ys = points.map((p) => p.y)
-  const x = Math.min(...xs), y = Math.min(...ys)
-  const w = Math.max(...xs) - x, h = Math.max(...ys) - y
-  $('#replay svg').setAttribute('viewBox', [x - 34, y - 34, w + 68, h + 68].join(' '))
-  for (const [id, path] of [['#present', player], ['#past', ghost]]) {
+  const x = Math.min(...xs),
+    y = Math.min(...ys)
+  const w = Math.max(...xs) - x,
+    h = Math.max(...ys) - y
+  $('#replay svg').setAttribute(
+    'viewBox',
+    [x - 34, y - 34, w + 68, h + 68].join(' '),
+  )
+  for (const [id, path] of [
+    ['#present', player],
+    ['#past', ghost],
+  ]) {
     $(id).setAttribute('d', 'M' + path.map((p) => p.x + ' ' + p.y).join('L'))
   }
   const last = player.length - 1
@@ -123,9 +205,14 @@ function drawReplay(now) {
   const { player, ghost } = s.collision
   const last = player.length - 1
   // Half speed with a beat at impact. Retry is always available.
-  const progress = reduced ? 1 : Math.min(1, Math.max(0, now - replayStart) % 2900 / 2000)
+  const progress = reduced
+    ? 1
+    : Math.min(1, (Math.max(0, now - replayStart) % 2900) / 2000)
   const i = Math.floor(last * progress)
-  for (const [id, p] of [['#runner', player[i]], ['#hunter', ghost[i]]]) {
+  for (const [id, p] of [
+    ['#runner', player[i]],
+    ['#hunter', ghost[i]],
+  ]) {
     $(id).setAttribute('transform', 'translate(' + p.x + ' ' + p.y + ')')
   }
   $('#impact').style.visibility = i === last ? 'visible' : 'hidden'
@@ -156,7 +243,7 @@ function effect(type, p) {
   if (s.score > best) {
     best = s.score
     try {
-      localStorage.echoBest = best
+      localStorage[bestKey()] = best
     } catch {}
   }
   const color = type === 'gem' ? mint : type === 'shield' ? gold : pink
@@ -170,7 +257,8 @@ function effect(type, p) {
     note(400 + 80 * level, 1200, 0.12)
     note(800 + 100 * level, 1800, 0.1, 0.05)
     text = (level > 1 ? 'Dodge ×' + level : 'Close!') + ' +' + p.points
-    if (!reduced) particles.push({ ring: true, x:p.x, y:p.y, vy:0, life:0.32 })
+    if (!reduced)
+      particles.push({ ring: true, x: p.x, y: p.y, vy: 0, life: 0.32 })
   } else if (type === 'hit') {
     note(280, 55)
     text = 'Shield broken'
@@ -212,6 +300,7 @@ function effect(type, p) {
 function begin() {
   unlock()
   active = true
+  $('#mode').disabled = true
   $('#pause').disabled = false
   ui()
 }
@@ -253,6 +342,7 @@ document.addEventListener('keydown', (e) => {
     return
   }
   if ((s.over || paused) && ['Space', 'Enter'].includes(e.code)) {
+    if (e.target.matches('button:not(#again), input, a')) return
     e.preventDefault()
     if (!e.repeat) resume()
     return
@@ -350,6 +440,7 @@ function draw() {
     label('Collect at least one crystal each loop.', 210, 378, '#ffe4f0', 17)
     label('Every 5 seconds, your path', 210, 405, '#ffe4f0', 17)
     label('returns as a ghost. Dodge it!', 210, 430, '#ff77a9', 17)
+    label('Close dodges earn bonus points', 210, 468, gold, 15)
   }
   if (active && left < 1.25) {
     c.globalAlpha = 0.45
@@ -357,6 +448,15 @@ function draw() {
       circle(s.path[i].x, s.path[i].y, 2, pink)
     ghost(s.path[0], true)
     c.globalAlpha = 1
+    // In Daily you can set up the next loop or chase one last pickup.
+    if (s.nextLoop) {
+      const { x, y } = s.nextLoop
+      c.save()
+      c.translate(x, y)
+      poly('M0 -13L10 0L0 13L-10 0Z', ink, mint)
+      label('NEXT', 0, y < 60 ? 32 : -20, mint, 12)
+      c.restore()
+    }
   }
   for (const g of s.ghosts) {
     for (let i = Math.max(0, s.frame - 40); i < s.frame; i += 4)
@@ -400,7 +500,7 @@ function draw() {
   c.restore()
   for (const p of particles) {
     c.globalAlpha = Math.min(1, p.life * 4)
-    if (p.ring) circle(p.x,p.y,23 + (0.32-p.life)*148,null,gold,3)
+    if (p.ring) circle(p.x, p.y, 23 + (0.32 - p.life) * 148, null, gold, 3)
     else if (p.text) label(p.text, p.x, p.y, p.color, 19)
     else circle(p.x, p.y, 2.8, p.color)
   }
