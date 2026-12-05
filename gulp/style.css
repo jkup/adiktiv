@@ -447,3 +447,11 @@ dialog button {
   border-color: #fff5ca;
   letter-spacing: 0;
 }
+#challengeLink {
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px;
+  font-size: 16px;
+  user-select: text;
+  -webkit-user-select: text;
+}

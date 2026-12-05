@@ -124,20 +124,17 @@ shareScore.onclick = async () => {
     ' in ' +
     title +
     '. Can you beat me?'
-  if (navigator.share) {
-    try {
-      await navigator.share({ title, text, url: url.href })
-      return
-    } catch (error) {
-      if (error.name === 'AbortError') return
-    }
-  }
   const message = text + ' ' + url.href
   try {
     await navigator.clipboard.writeText(message)
     shareScore.textContent = 'Challenge copied!'
   } catch {
-    window.prompt('Copy your challenge', message)
+    const field = $('#challengeLink')
+    field.value = url.href
+    field.hidden = false
+    field.focus()
+    field.select()
+    shareScore.textContent = 'Copy the link below'
   }
 }
 function ui() {
@@ -210,7 +207,8 @@ function modal(mode) {
         : 'Resume'
   $('#primary').value = over ? 'new' : 'resume'
   shareScore.hidden = help || confirm || !s.score
-  shareScore.textContent = 'Share score'
+  $('#challengeLink').hidden = true
+  shareScore.textContent = 'Copy challenge'
   if (target && !help && !confirm) {
     const result = document.createElement('p')
     result.textContent =
